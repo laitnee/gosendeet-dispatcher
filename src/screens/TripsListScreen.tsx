@@ -113,6 +113,7 @@ export default function TripsListScreen() {
       await ApiService.updateTripStatus(trip.tripId, trip.authToken, 'in_transit');
       await TripService.updateTrip(trip.tripId, { status: 'in_transit' });
       
+      // Automatically start location tracking when trip begins
       await LocationService.resumeTrackingIfNeeded();
       
       loadTrips();
@@ -136,6 +137,10 @@ export default function TripsListScreen() {
             try {
               await ApiService.endTrip(trip.tripId, trip.authToken);
               await TripService.updateTrip(trip.tripId, { status: 'delivered' });
+              
+              // Automatically manage location tracking when trip ends
+              await LocationService.resumeTrackingIfNeeded();
+              
               loadTrips();
               Alert.alert('Success', 'Trip ended');
             } catch (error) {

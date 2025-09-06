@@ -17,6 +17,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Trip, RootStackParamList, TripStatus } from '../types';
 import TripService from '../services/TripService';
 import ApiService from '../services/ApiService';
+import LocationService from '../services/LocationService';
 
 type TripDetailRouteProp = RouteProp<RootStackParamList, 'TripDetail'>;
 
@@ -115,6 +116,14 @@ export default function TripDetailScreen() {
     try {
       await ApiService.updateTripStatus(trip.tripId, trip.authToken, selectedStatus);
       await TripService.updateTrip(trip.tripId, { status: selectedStatus });
+      
+      // Automatically manage location tracking based on status change
+      if (selectedStatus === 'in_transit') {
+        await LocationService.resumeTrackingIfNeeded();
+      } else if (selectedStatus === 'delivered' || selectedStatus === 'cancelled') {
+        await LocationService.resumeTrackingIfNeeded(); // Will stop if no more in_transit trips
+      }
+      
       setStatusModalVisible(false);
       loadTripDetails();
       
