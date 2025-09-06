@@ -9,6 +9,7 @@ import {
   Modal,
   TextInput,
   Share,
+  Dimensions,
 } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
@@ -56,7 +57,6 @@ export default function TripDetailScreen() {
 
   const handleStartTrip = async () => {
     if (!trip) return;
-
     try {
       await ApiService.updateTripStatus(trip.tripId, trip.authToken, 'in_transit');
       await TripService.updateTrip(trip.tripId, { status: 'in_transit' });
@@ -68,18 +68,56 @@ export default function TripDetailScreen() {
     }
   };
 
+  const handleEndTrip = async () => {
+    if (!trip) return;
+    Alert.alert(
+      '⚠️ End Trip', 
+      'This action will permanently end the trip and mark it as delivered. This cannot be undone.\n\nAre you sure you want to continue?', 
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Yes, End Trip',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await ApiService.endTrip(trip.tripId, trip.authToken);
+              await TripService.updateTrip(trip.tripId, { status: 'delivered' });
+              loadTripDetails();
+              Alert.alert('✅ Trip Completed', 'The trip has been successfully ended and marked as delivered.');
+            } catch (error) {
+              console.error('Error ending trip:', error);
+              Alert.alert('❌ Error', 'Failed to end trip. Please try again.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleUpdateStatus = async () => {
     if (!trip) return;
+    
+    const statusMessages = {
+      pending: '📦 Status updated to Pending - Ready to start',
+      in_transit: '🚛 Status updated to In Transit - Package is on the way',
+      delivered: '✅ Status updated to Delivered - Package successfully delivered',
+      cancelled: '❌ Status updated to Cancelled - Trip has been cancelled'
+    };
 
     try {
       await ApiService.updateTripStatus(trip.tripId, trip.authToken, selectedStatus);
       await TripService.updateTrip(trip.tripId, { status: selectedStatus });
       setStatusModalVisible(false);
       loadTripDetails();
-      Alert.alert('Success', 'Status updated');
+      
+      Alert.alert(
+        '🎉 Status Updated!', 
+        statusMessages[selectedStatus],
+        [{ text: 'Great!', style: 'default' }]
+      );
     } catch (error) {
       console.error('Error updating status:', error);
-      Alert.alert('Error', 'Failed to update status');
+      Alert.alert('❌ Update Failed', 'Failed to update trip status. Please try again.');
     }
   };
 
@@ -88,7 +126,6 @@ export default function TripDetailScreen() {
       Alert.alert('Error', 'Please enter a message');
       return;
     }
-
     try {
       await ApiService.sendMessage(trip.tripId, trip.authToken, newMessage.trim());
       setMessageModalVisible(false);
@@ -100,39 +137,11 @@ export default function TripDetailScreen() {
     }
   };
 
-  const handleEndTrip = async () => {
-    if (!trip) return;
-
-    Alert.alert(
-      'End Trip',
-      'Are you sure you want to end this trip?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'End Trip',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await ApiService.endTrip(trip.tripId, trip.authToken);
-              await TripService.updateTrip(trip.tripId, { status: 'delivered' });
-              loadTripDetails();
-              Alert.alert('Success', 'Trip ended');
-            } catch (error) {
-              console.error('Error ending trip:', error);
-              Alert.alert('Error', 'Failed to end trip');
-            }
-          },
-        },
-      ]
-    );
-  };
-
   const handleCopyLink = async (link: string, type: string) => {
     try {
       await Clipboard.setStringAsync(link);
-      Alert.alert('Success', `${type} link copied to clipboard`);
+      Alert.alert('Copied', `${type} link copied to clipboard`);
     } catch (error) {
-      console.error('Error copying link:', error);
       Alert.alert('Error', 'Failed to copy link');
     }
   };
@@ -140,199 +149,330 @@ export default function TripDetailScreen() {
   const handleShareLink = async (link: string, type: string) => {
     try {
       await Share.share({
-        message: `${type} tracking link for parcel ${trip?.parcelId}: ${link}`,
-        url: link,
+        message: `${type} tracking link: ${link}`,
+        title: `Trip ${trip?.parcelId} - ${type} Link`,
       });
     } catch (error) {
-      console.error('Error sharing link:', error);
-      Alert.alert('Error', 'Failed to share link');
+      console.error('Error sharing:', error);
     }
   };
 
   const formatDateTime = (date: Date) => {
-    return date.toLocaleString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    return date.toLocaleString();
   };
 
-  const getStatusColor = (status: TripStatus) => {
+  const getStatusColor = (status: string) => {
     switch (status) {
-      case 'pending':
-        return '#ffc107';
-      case 'in_transit':
-        return '#007bff';
-      case 'delivered':
-        return '#28a745';
-      case 'cancelled':
-        return '#dc3545';
-      default:
-        return '#6c757d';
+      case 'pending': return '#ffc107';
+      case 'in_transit': return '#007bff';
+      case 'delivered': return '#28a745';
+      case 'cancelled': return '#dc3545';
+      default: return '#6c757d';
     }
   };
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.centerContent]}>
-        <Text>Loading...</Text>
+      <View style={styles.loadingContainer}>
+        <Text style={styles.loadingText}>Loading trip details...</Text>
       </View>
     );
   }
 
   if (!trip) {
     return (
-      <View style={[styles.container, styles.centerContent]}>
-        <Text>Trip not found</Text>
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>Trip not found</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.content}>
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Trip Details</Text>
-          <View style={styles.card}>
-            <View style={styles.row}>
-              <Text style={styles.label}>Parcel ID:</Text>
-              <Text style={styles.value}>{trip.parcelId}</Text>
+    <View style={styles.container}>
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        {/* Enhanced Header with Status Display */}
+        <View style={styles.enhancedHeader}>
+          <View style={styles.headerTop}>
+            <View style={styles.parcelInfo}>
+              <Text style={styles.parcelId}>{trip.parcelId}</Text>
+              {trip.destination && (
+                <Text style={styles.headerDestination}>📍 {trip.destination}</Text>
+              )}
             </View>
-            
-            <View style={styles.row}>
-              <Text style={styles.label}>Status:</Text>
-              <View style={[styles.statusBadge, { backgroundColor: getStatusColor(trip.status) }]}>
-                <Text style={styles.statusText}>{trip.status}</Text>
+            <TouchableOpacity 
+              style={styles.shareButton}
+              onPress={() => handleShareLink(trip.linkPublic, 'Public')}
+            >
+              <View style={styles.shareIcon}>
+                <View style={styles.shareArrow} />
+                <View style={styles.shareCircle} />
+                <View style={styles.shareCircle2} />
+                <View style={styles.shareCircle3} />
               </View>
-            </View>
-            
-            {trip.destination && (
-              <View style={styles.row}>
-                <Text style={styles.label}>Destination:</Text>
-                <Text style={styles.value}>{trip.destination}</Text>
-              </View>
-            )}
-            
-            <View style={styles.row}>
-              <Text style={styles.label}>Created:</Text>
-              <Text style={styles.value}>{formatDateTime(trip.createdAt)}</Text>
-            </View>
-            
-            <View style={styles.row}>
-              <Text style={styles.label}>Last Updated:</Text>
-              <Text style={styles.value}>{formatDateTime(trip.lastUpdate)}</Text>
-            </View>
-
-            {trip.lastLocation && (
-              <View style={styles.locationSection}>
-                <Text style={styles.label}>Last Location:</Text>
-                <Text style={styles.value}>
-                  {trip.lastLocation.lat.toFixed(6)}, {trip.lastLocation.lng.toFixed(6)}
-                </Text>
-                <Text style={styles.locationDetails}>
-                  Accuracy: {trip.lastLocation.accuracy}m
-                  {trip.lastLocation.speed && ` • Speed: ${trip.lastLocation.speed}km/h`}
-                  {trip.lastLocation.heading && ` • Heading: ${trip.lastLocation.heading}°`}
-                </Text>
-                <Text style={styles.locationTime}>
-                  {formatDateTime(trip.lastLocation.ts)}
-                </Text>
-              </View>
-            )}
+              <Text style={styles.shareButtonText}>Share</Text>
+            </TouchableOpacity>
           </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Links</Text>
-          <View style={styles.card}>
-            <View style={styles.linkRow}>
-              <Text style={styles.linkLabel}>Public Link:</Text>
-              <View style={styles.linkActions}>
-                <TouchableOpacity
-                  style={styles.linkButton}
-                  onPress={() => handleCopyLink(trip.linkPublic, 'Public')}
-                >
-                  <Text style={styles.linkButtonText}>Copy</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.linkButton}
-                  onPress={() => handleShareLink(trip.linkPublic, 'Public')}
-                >
-                  <Text style={styles.linkButtonText}>Share</Text>
-                </TouchableOpacity>
+          
+          <TouchableOpacity 
+            style={[styles.enhancedStatusCard, { backgroundColor: getStatusColor(trip.status) }]}
+            onPress={() => setStatusModalVisible(true)}
+          >
+            <View style={styles.statusCardContent}>
+              <View style={styles.statusLeftSection}>
+                <View style={styles.statusIconLarge}>
+                  {trip.status === 'pending' && <Text style={styles.statusEmoji}>⏳</Text>}
+                  {trip.status === 'in_transit' && <Text style={styles.statusEmoji}>🚛</Text>}
+                  {trip.status === 'delivered' && <Text style={styles.statusEmoji}>✅</Text>}
+                  {trip.status === 'cancelled' && <Text style={styles.statusEmoji}>❌</Text>}
+                </View>
+                <View style={styles.statusTextSection}>
+                  <Text style={styles.statusTitleLarge}>
+                    {trip.status === 'pending' && 'Ready to Start'}
+                    {trip.status === 'in_transit' && 'En Route'}
+                    {trip.status === 'delivered' && 'Delivered'}
+                    {trip.status === 'cancelled' && 'Cancelled'}
+                  </Text>
+                  <Text style={styles.statusSubtitle}>
+                    {trip.status === 'pending' && 'Trip is ready to begin'}
+                    {trip.status === 'in_transit' && 'Package is on the way'}
+                    {trip.status === 'delivered' && 'Successfully completed'}
+                    {trip.status === 'cancelled' && 'Trip was cancelled'}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.statusRightSection}>
+                <View style={styles.updateStatusButton}>
+                  <Text style={styles.updateStatusText}>Update</Text>
+                  <View style={styles.updateArrow} />
+                </View>
               </View>
             </View>
-            <Text style={styles.linkUrl} numberOfLines={1}>
-              {trip.linkPublic}
-            </Text>
+          </TouchableOpacity>
 
-            <View style={[styles.linkRow, { marginTop: 16 }]}>
-              <Text style={styles.linkLabel}>Secure Link:</Text>
-              <View style={styles.linkActions}>
-                <TouchableOpacity
-                  style={styles.linkButton}
-                  onPress={() => handleCopyLink(trip.linkSecure, 'Secure')}
-                >
-                  <Text style={styles.linkButtonText}>Copy</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.linkButton}
-                  onPress={() => handleShareLink(trip.linkSecure, 'Secure')}
-                >
-                  <Text style={styles.linkButtonText}>Share</Text>
-                </TouchableOpacity>
-              </View>
+          <View style={styles.statusTimeline}>
+            <View style={styles.timelineInfo}>
+              <Text style={styles.timelineLabel}>Last Updated</Text>
+              <Text style={styles.timelineTime}>{formatDateTime(trip.lastUpdate)}</Text>
             </View>
-            <Text style={styles.linkUrl} numberOfLines={1}>
-              {trip.linkSecure}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Actions</Text>
-          <View style={styles.card}>
-            {trip.status === 'pending' && (
-              <TouchableOpacity style={styles.actionButton} onPress={handleStartTrip}>
-                <Text style={styles.actionButtonText}>Start Trip</Text>
+            {trip.status === 'in_transit' && trip.lastLocation && (
+              <TouchableOpacity 
+                style={styles.liveLocationBadge}
+                onPress={() => handleCopyLink(`${trip.lastLocation!.lat},${trip.lastLocation!.lng}`, 'Live Location')}
+              >
+                <View style={styles.liveDot} />
+                <Text style={styles.liveText}>Live</Text>
               </TouchableOpacity>
             )}
+          </View>
+        </View>
 
-            <TouchableOpacity
-              style={styles.actionButton}
-              onPress={() => setStatusModalVisible(true)}
-            >
-              <Text style={styles.actionButtonText}>Update Status</Text>
+        {/* Trip Information */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Trip Information</Text>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Trip ID</Text>
+            <Text style={styles.infoValue}>{trip.tripId}</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Created</Text>
+            <Text style={styles.infoValue}>{formatDateTime(trip.createdAt)}</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Public Link</Text>
+            <TouchableOpacity onPress={() => handleCopyLink(trip.linkPublic, 'Public')}>
+              <Text style={styles.linkValue}>📋 Copy Public Link</Text>
             </TouchableOpacity>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Secure Link</Text>
+            <TouchableOpacity onPress={() => handleCopyLink(trip.linkSecure, 'Secure')}>
+              <Text style={styles.linkValue}>🔒 Copy Secure Link</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
-            <TouchableOpacity
-              style={styles.actionButton}
+        {/* Location */}
+        {trip.lastLocation && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Current Location</Text>
+              <TouchableOpacity 
+                style={styles.refreshButton}
+                onPress={loadTripDetails}
+              >
+                <Text style={styles.refreshButtonText}>Refresh</Text>
+              </TouchableOpacity>
+            </View>
+            
+            <TouchableOpacity 
+              style={styles.locationCard}
+              onPress={() => handleCopyLink(`${trip.lastLocation!.lat},${trip.lastLocation!.lng}`, 'Location')}
+            >
+              <Text style={styles.coordinates}>
+                {trip.lastLocation.lat.toFixed(6)}, {trip.lastLocation.lng.toFixed(6)}
+              </Text>
+              <Text style={styles.copyHint}>Tap to copy coordinates</Text>
+              <Text style={styles.locationMeta}>
+                Accuracy: {trip.lastLocation.accuracy}m
+                {trip.lastLocation.speed && ` • Speed: ${trip.lastLocation.speed}km/h`}
+              </Text>
+              <Text style={styles.locationTime}>
+                {formatDateTime(trip.lastLocation.ts)}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* In Transit Status Enhanced UX */}
+        {trip.status === 'in_transit' && (
+          <View style={styles.transitStatusCard}>
+            <View style={styles.transitHeader}>
+              <View style={styles.transitIcon}>
+                <View style={styles.transitTruck} />
+                <View style={styles.transitWheel1} />
+                <View style={styles.transitWheel2} />
+              </View>
+              <View style={styles.transitInfo}>
+                <Text style={styles.transitTitle}>🚛 Package En Route</Text>
+                <Text style={styles.transitSubtitle}>Your delivery is on the way!</Text>
+              </View>
+              <View style={styles.transitPulse}>
+                <View style={styles.pulseOuter} />
+                <View style={styles.pulseInner} />
+              </View>
+            </View>
+            
+            {trip.lastLocation && (
+              <TouchableOpacity 
+                style={styles.transitLocationCard}
+                onPress={() => handleCopyLink(`${trip.lastLocation!.lat},${trip.lastLocation!.lng}`, 'Real-time Location')}
+              >
+                <View style={styles.transitLocationHeader}>
+                  <Text style={styles.transitLocationTitle}>📍 Live Tracking</Text>
+                  <Text style={styles.transitLocationUpdate}>Updated {formatDateTime(trip.lastLocation.ts)}</Text>
+                </View>
+                <Text style={styles.transitCoordinates}>
+                  {trip.lastLocation.lat.toFixed(4)}, {trip.lastLocation.lng.toFixed(4)}
+                </Text>
+                {trip.lastLocation.speed && (
+                  <View style={styles.transitSpeedCard}>
+                    <Text style={styles.transitSpeed}>⚡ {trip.lastLocation.speed} km/h</Text>
+                  </View>
+                )}
+                <Text style={styles.transitTapHint}>Tap to copy live location</Text>
+              </TouchableOpacity>
+            )}
+            
+            <View style={styles.transitActions}>
+              <TouchableOpacity 
+                style={styles.transitRefreshButton}
+                onPress={loadTripDetails}
+              >
+                <View style={styles.refreshIconAnimated} />
+                <Text style={styles.transitRefreshText}>Refresh Location</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={styles.transitMessageButton}
+                onPress={() => setMessageModalVisible(true)}
+              >
+                <Text style={styles.transitMessageText}>💬 Send Update</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* Status Updates Section */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Status Updates</Text>
+            <TouchableOpacity 
+              style={styles.addUpdateButton}
               onPress={() => setMessageModalVisible(true)}
             >
-              <Text style={styles.actionButtonText}>Send Message</Text>
+              <Text style={styles.addUpdateButtonText}>+ Add Update</Text>
             </TouchableOpacity>
+          </View>
+          
+          <View style={styles.updatesContainer}>
+            <View style={styles.statusUpdateItem}>
+              <View style={styles.updateIconContainer}>
+                <View style={[styles.statusUpdateIcon, { backgroundColor: '#28a745' }]} />
+              </View>
+              <View style={styles.updateContent}>
+                <Text style={styles.updateTitle}>Trip Started</Text>
+                <Text style={styles.updateText}>Location tracking enabled and trip initiated</Text>
+                <Text style={styles.updateTime}>
+                  {formatDateTime(trip.createdAt)}
+                </Text>
+              </View>
+            </View>
+            
+            {trip.status === 'in_transit' && (
+              <View style={[styles.statusUpdateItem, styles.activeUpdate]}>
+                <View style={styles.updateIconContainer}>
+                  <View style={[styles.statusUpdateIcon, { backgroundColor: '#007bff' }]} />
+                  <View style={styles.updatePulse} />
+                </View>
+                <View style={styles.updateContent}>
+                  <Text style={styles.updateTitle}>Package En Route</Text>
+                  <Text style={styles.updateText}>Package is actively being delivered to destination</Text>
+                  <Text style={styles.updateTime}>
+                    {formatDateTime(trip.lastUpdate)}
+                  </Text>
+                </View>
+              </View>
+            )}
 
-            {(trip.status === 'in_transit' || trip.status === 'pending') && (
-              <TouchableOpacity
-                style={[styles.actionButton, styles.endButton]}
-                onPress={handleEndTrip}
-              >
-                <Text style={styles.actionButtonText}>End Trip</Text>
-              </TouchableOpacity>
+            {trip.status === 'delivered' && (
+              <View style={styles.statusUpdateItem}>
+                <View style={styles.updateIconContainer}>
+                  <View style={[styles.statusUpdateIcon, { backgroundColor: '#28a745' }]} />
+                  <View style={styles.completedCheckmark}>
+                    <Text style={styles.checkmarkText}>✓</Text>
+                  </View>
+                </View>
+                <View style={styles.updateContent}>
+                  <Text style={styles.updateTitle}>Delivery Completed</Text>
+                  <Text style={styles.updateText}>Package successfully delivered to destination</Text>
+                  <Text style={styles.updateTime}>
+                    {formatDateTime(trip.lastUpdate)}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {trip.status === 'cancelled' && (
+              <View style={styles.statusUpdateItem}>
+                <View style={styles.updateIconContainer}>
+                  <View style={[styles.statusUpdateIcon, { backgroundColor: '#dc3545' }]} />
+                  <View style={styles.cancelledX}>
+                    <Text style={styles.cancelledText}>×</Text>
+                  </View>
+                </View>
+                <View style={styles.updateContent}>
+                  <Text style={styles.updateTitle}>Trip Cancelled</Text>
+                  <Text style={styles.updateText}>Trip was cancelled and will not be delivered</Text>
+                  <Text style={styles.updateTime}>
+                    {formatDateTime(trip.lastUpdate)}
+                  </Text>
+                </View>
+              </View>
             )}
           </View>
         </View>
-      </View>
 
+        {/* Add extra padding for fixed action bar */}
+        <View style={{ height: 80 }} />
+      </ScrollView>
+
+      {/* Message Modal */}
       <Modal visible={messageModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Send Message</Text>
-            
             <TextInput
-              style={[styles.input, styles.messageInput]}
+              style={styles.messageInput}
               placeholder="Enter your message..."
               value={newMessage}
               onChangeText={setNewMessage}
@@ -340,73 +480,88 @@ export default function TripDetailScreen() {
               numberOfLines={4}
               textAlignVertical="top"
             />
-
             <View style={styles.modalButtons}>
               <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
+                style={styles.cancelButton}
                 onPress={() => {
                   setMessageModalVisible(false);
                   setNewMessage('');
                 }}
               >
-                <Text style={styles.buttonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
-              
               <TouchableOpacity
-                style={[styles.modalButton, styles.sendButton]}
+                style={styles.sendButton}
                 onPress={handleSendMessage}
               >
-                <Text style={styles.buttonText}>Send</Text>
+                <Text style={styles.sendButtonText}>Send</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
+      {/* Status Modal */}
       <Modal visible={statusModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Update Status</Text>
-            
             {statusOptions.map((status) => (
               <TouchableOpacity
                 key={status}
                 style={[
                   styles.statusOption,
-                  selectedStatus === status && styles.selectedStatusOption,
+                  selectedStatus === status && styles.statusOptionSelected
                 ]}
                 onPress={() => setSelectedStatus(status)}
               >
-                <Text
-                  style={[
-                    styles.statusOptionText,
-                    selectedStatus === status && styles.selectedStatusOptionText,
-                  ]}
-                >
+                <Text style={[
+                  styles.statusOptionText,
+                  selectedStatus === status && styles.statusOptionTextSelected
+                ]}>
                   {status}
                 </Text>
               </TouchableOpacity>
             ))}
-
             <View style={styles.modalButtons}>
               <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
+                style={styles.cancelButton}
                 onPress={() => setStatusModalVisible(false)}
               >
-                <Text style={styles.buttonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
-              
               <TouchableOpacity
-                style={[styles.modalButton, styles.updateButton]}
+                style={styles.sendButton}
                 onPress={handleUpdateStatus}
               >
-                <Text style={styles.buttonText}>Update</Text>
+                <Text style={styles.sendButtonText}>Update</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
-    </ScrollView>
+
+      {/* Fixed Bottom Action Bar */}
+      <View style={styles.fixedActionBar}>
+        {trip.status === 'pending' && (
+          <TouchableOpacity 
+            style={[styles.fixedActionButton, styles.startButton]}
+            onPress={handleStartTrip}
+          >
+            <Text style={styles.fixedActionButtonText}>🚀 Start Trip</Text>
+          </TouchableOpacity>
+        )}
+
+        {(trip.status === 'in_transit' || trip.status === 'pending') && (
+          <TouchableOpacity 
+            style={[styles.fixedActionButton, styles.endButton]}
+            onPress={handleEndTrip}
+          >
+            <Text style={[styles.fixedActionButtonText, styles.endButtonText]}>⚠️ End Trip</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -415,119 +570,180 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f5f5f5',
   },
-  centerContent: {
+  loadingContainer: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  content: {
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorText: {
+    fontSize: 16,
+    color: '#dc3545',
+  },
+  scrollView: {
+    flex: 1,
     padding: 16,
   },
-  section: {
-    marginBottom: 24,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 12,
-    color: '#333',
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  row: {
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 24,
+    paddingVertical: 8,
   },
-  label: {
-    fontSize: 16,
+  parcelId: {
+    fontSize: 24,
     fontWeight: '600',
-    color: '#666',
-  },
-  value: {
-    fontSize: 16,
     color: '#333',
   },
   statusBadge: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 16,
+    borderWidth: 1,
+    borderRadius: 4,
+    backgroundColor: 'transparent',
   },
   statusText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
     textTransform: 'capitalize',
   },
-  locationSection: {
-    marginTop: 8,
-    padding: 12,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
+  tapToUpdate: {
+    fontSize: 9,
+    color: '#666',
+    marginTop: 2,
+    textAlign: 'center',
   },
-  locationDetails: {
+  section: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+  },
+  refreshButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 4,
+    backgroundColor: 'transparent',
+  },
+  refreshButtonText: {
+    fontSize: 12,
+    color: '#666',
+    fontWeight: '500',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f8f9fa',
+  },
+  infoLabel: {
     fontSize: 14,
     color: '#666',
-    marginTop: 4,
+    fontWeight: '500',
+  },
+  infoValue: {
+    fontSize: 14,
+    color: '#333',
+    textAlign: 'right',
+    flex: 1,
+    marginLeft: 16,
+  },
+  locationCard: {
+    backgroundColor: '#f8f9fa',
+    padding: 12,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  coordinates: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#333',
+    fontFamily: 'monospace',
+    marginBottom: 4,
+  },
+  copyHint: {
+    fontSize: 12,
+    color: '#6c757d',
+    marginBottom: 8,
+  },
+  locationMeta: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
   },
   locationTime: {
     fontSize: 12,
     color: '#999',
-    marginTop: 4,
-  },
-  linkRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  linkLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#666',
-  },
-  linkActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  linkButton: {
-    backgroundColor: '#007bff',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  linkButtonText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  linkUrl: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 8,
-    fontFamily: 'monospace',
   },
   actionButton: {
-    backgroundColor: '#007bff',
-    padding: 16,
-    borderRadius: 8,
+    backgroundColor: '#000',
+    paddingVertical: 12,
+    borderRadius: 4,
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
+  },
+  startButton: {
+    backgroundColor: '#28a745',
   },
   endButton: {
     backgroundColor: '#dc3545',
+    borderWidth: 2,
+    borderColor: '#b52d3a',
   },
   actionButtonText: {
     color: '#fff',
     fontSize: 16,
+    fontWeight: '500',
+  },
+  endButtonText: {
     fontWeight: '600',
+    fontSize: 17,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  linkButton: {
+    flex: 1,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 4,
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+  },
+  linkButtonText: {
+    fontSize: 14,
+    color: '#666',
+    fontWeight: '500',
   },
   modalOverlay: {
     flex: 1,
@@ -537,68 +753,651 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     backgroundColor: '#fff',
-    borderRadius: 16,
+    borderRadius: 8,
     padding: 24,
     width: '90%',
     maxWidth: 400,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    textAlign: 'center',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 8,
-    padding: 12,
+    fontSize: 18,
+    fontWeight: '600',
     marginBottom: 16,
-    fontSize: 16,
+    color: '#333',
   },
   messageInput: {
-    height: 100,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 4,
+    padding: 12,
+    minHeight: 100,
+    fontSize: 16,
+    marginBottom: 16,
+    textAlignVertical: 'top',
   },
   modalButtons: {
     flexDirection: 'row',
     gap: 12,
   },
-  modalButton: {
+  cancelButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 4,
     alignItems: 'center',
+    backgroundColor: 'transparent',
   },
-  cancelButton: {
-    backgroundColor: '#6c757d',
+  cancelButtonText: {
+    fontSize: 16,
+    color: '#666',
+    fontWeight: '500',
   },
   sendButton: {
-    backgroundColor: '#28a745',
+    flex: 1,
+    paddingVertical: 12,
+    backgroundColor: '#000',
+    borderRadius: 4,
+    alignItems: 'center',
   },
-  updateButton: {
-    backgroundColor: '#007bff',
-  },
-  buttonText: {
+  sendButtonText: {
+    fontSize: 16,
     color: '#fff',
-    fontWeight: '600',
+    fontWeight: '500',
   },
   statusOption: {
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 8,
-    backgroundColor: '#f8f9fa',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
   },
-  selectedStatusOption: {
-    backgroundColor: '#007bff',
+  statusOptionSelected: {
+    backgroundColor: '#f8f9fa',
   },
   statusOptionText: {
     fontSize: 16,
-    textTransform: 'capitalize',
-    textAlign: 'center',
     color: '#333',
+    textTransform: 'capitalize',
   },
-  selectedStatusOptionText: {
+  statusOptionTextSelected: {
+    fontWeight: '600',
+  },
+  addMessageButton: {
+    backgroundColor: '#007bff',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 4,
+  },
+  addMessageButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  messagesContainer: {
+    marginTop: 8,
+  },
+  messageItem: {
+    backgroundColor: '#f8f9fa',
+    padding: 12,
+    borderRadius: 6,
+    marginBottom: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#007bff',
+  },
+  messageText: {
+    fontSize: 14,
+    color: '#333',
+    marginBottom: 4,
+  },
+  messageTime: {
+    fontSize: 11,
+    color: '#666',
+  },
+  fixedActionBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 8,
+  },
+  fixedActionButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fixedActionButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  startButton: {
+    backgroundColor: '#28a745',
+  },
+  endButton: {
+    backgroundColor: '#dc3545',
+  },
+  endButtonText: {
+    color: '#fff',
+  },
+  headerTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  shareButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#007bff',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  shareIcon: {
+    width: 16,
+    height: 16,
+    marginRight: 6,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shareArrow: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderBottomWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#fff',
+    top: 2,
+    zIndex: 2,
+  },
+  shareCircle: {
+    position: 'absolute',
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#fff',
+    top: 8,
+    left: 2,
+  },
+  shareCircle2: {
+    position: 'absolute',
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#fff',
+    top: 8,
+    right: 2,
+  },
+  shareCircle3: {
+    position: 'absolute',
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#fff',
+    bottom: 2,
+    left: 6.5,
+  },
+  shareButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  statusContent: {
+    flex: 1,
+  },
+  statusUpdateHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  editIcon: {
+    width: 8,
+    height: 8,
+    borderRadius: 1,
+    backgroundColor: '#666',
+    marginRight: 4,
+  },
+  statusArrow: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderLeftColor: '#666',
+    borderTopWidth: 4,
+    borderTopColor: 'transparent',
+    borderBottomWidth: 4,
+    borderBottomColor: 'transparent',
+    marginLeft: 8,
+  },
+  // Enhanced In Transit Status UX Styles
+  transitStatusCard: {
+    backgroundColor: '#e8f4fd',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 2,
+    borderColor: '#007bff',
+    shadowColor: '#007bff',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  transitHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  transitIcon: {
+    width: 32,
+    height: 20,
+    marginRight: 12,
+    position: 'relative',
+  },
+  transitTruck: {
+    width: 20,
+    height: 12,
+    backgroundColor: '#007bff',
+    borderRadius: 2,
+    position: 'absolute',
+    top: 0,
+  },
+  transitWheel1: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#333',
+    position: 'absolute',
+    bottom: 0,
+    left: 2,
+  },
+  transitWheel2: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#333',
+    position: 'absolute',
+    bottom: 0,
+    right: 2,
+  },
+  transitInfo: {
+    flex: 1,
+  },
+  transitTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#007bff',
+    marginBottom: 2,
+  },
+  transitSubtitle: {
+    fontSize: 14,
+    color: '#666',
+  },
+  transitPulse: {
+    width: 20,
+    height: 20,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pulseOuter: {
+    position: 'absolute',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0, 123, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 123, 255, 0.3)',
+  },
+  pulseInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#007bff',
+  },
+  transitLocationCard: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#e3f2fd',
+  },
+  transitLocationHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  transitLocationTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#007bff',
+  },
+  transitLocationUpdate: {
+    fontSize: 11,
+    color: '#666',
+  },
+  transitCoordinates: {
+    fontSize: 18,
+    fontWeight: '500',
+    color: '#333',
+    fontFamily: 'monospace',
+    marginBottom: 8,
+  },
+  transitSpeedCard: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#28a745',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  transitSpeed: {
+    fontSize: 12,
     color: '#fff',
     fontWeight: '600',
+  },
+  transitTapHint: {
+    fontSize: 12,
+    color: '#999',
+    fontStyle: 'italic',
+  },
+  transitActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  transitRefreshButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#007bff',
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  refreshIconAnimated: {
+    width: 16,
+    height: 16,
+    borderWidth: 2,
+    borderColor: '#fff',
+    borderRadius: 8,
+    borderTopColor: 'transparent',
+    marginRight: 8,
+  },
+  transitRefreshText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  transitMessageButton: {
+    flex: 1,
+    backgroundColor: '#28a745',
+    paddingVertical: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  transitMessageText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  transitMessage: {
+    borderLeftColor: '#007bff',
+    backgroundColor: '#e8f4fd',
+  },
+  // Enhanced Status Update Styles
+  addUpdateButton: {
+    backgroundColor: '#007bff',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 4,
+  },
+  addUpdateButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  updatesContainer: {
+    marginTop: 8,
+  },
+  statusUpdateItem: {
+    flexDirection: 'row',
+    marginBottom: 16,
+    alignItems: 'flex-start',
+  },
+  activeUpdate: {
+    backgroundColor: '#f0f8ff',
+    padding: 12,
+    borderRadius: 8,
+    marginHorizontal: -12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#007bff',
+  },
+  updateIconContainer: {
+    marginRight: 12,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusUpdateIcon: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+  },
+  updatePulse: {
+    position: 'absolute',
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0, 123, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 123, 255, 0.3)',
+  },
+  completedCheckmark: {
+    position: 'absolute',
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#28a745',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkmarkText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  cancelledX: {
+    position: 'absolute',
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#dc3545',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelledText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  updateContent: {
+    flex: 1,
+  },
+  updateTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
+  },
+  updateText: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
+  },
+  updateTime: {
+    fontSize: 12,
+    color: '#999',
+  },
+  // Enhanced Header Styles
+  enhancedHeader: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  parcelInfo: {
+    flex: 1,
+  },
+  headerDestination: {
+    fontSize: 14,
+    color: '#666',
+    marginTop: 4,
+  },
+  enhancedStatusCard: {
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  statusCardContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusLeftSection: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusIconLarge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+  },
+  statusEmoji: {
+    fontSize: 24,
+  },
+  statusTextSection: {
+    flex: 1,
+  },
+  statusTitleLarge: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 2,
+  },
+  statusSubtitle: {
+    fontSize: 14,
+    color: 'rgba(255, 255, 255, 0.8)',
+  },
+  statusRightSection: {
+    alignItems: 'center',
+  },
+  updateStatusButton: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  updateStatusText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+    marginRight: 6,
+  },
+  updateArrow: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderBottomWidth: 6,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#fff',
+    transform: [{ rotate: '90deg' }],
+  },
+  statusTimeline: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+  },
+  timelineInfo: {
+    flex: 1,
+  },
+  timelineLabel: {
+    fontSize: 12,
+    color: '#999',
+    marginBottom: 2,
+  },
+  timelineTime: {
+    fontSize: 14,
+    color: '#333',
+    fontWeight: '500',
+  },
+  liveLocationBadge: {
+    backgroundColor: '#28a745',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#fff',
+    marginRight: 4,
+  },
+  liveText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  linkValue: {
+    fontSize: 14,
+    color: '#007bff',
+    fontWeight: '500',
+    textAlign: 'right',
+    flex: 1,
+    marginLeft: 16,
   },
 });

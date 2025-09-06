@@ -1,5 +1,6 @@
-import { API_BASE_URL } from '../config';
+import { API_BASE_URL, APP_CONFIG } from '../config';
 import { CreateTripRequest, CreateTripResponse, LocationUpdate, TripStatus } from '../types';
+import MockApiService from './MockApiService';
 
 class ApiService {
   private static async request<T>(
@@ -24,6 +25,10 @@ class ApiService {
   }
 
   static async createTrip(request: CreateTripRequest): Promise<CreateTripResponse> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.createTrip(request);
+    }
+    
     try {
       return await this.request<CreateTripResponse>('/api/trips/start', {
         method: 'POST',
@@ -40,6 +45,10 @@ class ApiService {
     authToken: string,
     status: TripStatus
   ): Promise<void> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.updateTripStatus(tripId, authToken, status);
+    }
+    
     try {
       await this.request(`/api/trips/${tripId}/status`, {
         method: 'POST',
@@ -59,6 +68,10 @@ class ApiService {
     authToken: string,
     text: string
   ): Promise<void> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.sendMessage(tripId, authToken, text);
+    }
+    
     try {
       await this.request(`/api/trips/${tripId}/message`, {
         method: 'POST',
@@ -78,6 +91,10 @@ class ApiService {
     authToken: string,
     location: LocationUpdate
   ): Promise<void> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.sendLocation(tripId, authToken, location);
+    }
+    
     try {
       const payload = {
         lat: location.lat,
@@ -102,6 +119,10 @@ class ApiService {
   }
 
   static async endTrip(tripId: string, authToken: string): Promise<void> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.endTrip(tripId, authToken);
+    }
+    
     try {
       await this.request(`/api/trips/${tripId}/end`, {
         method: 'POST',
@@ -116,6 +137,10 @@ class ApiService {
   }
 
   static async getTripDetails(tripId: string, authToken: string): Promise<any> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.getTripDetails(tripId, authToken);
+    }
+    
     try {
       return await this.request(`/api/trips/${tripId}`, {
         method: 'GET',
@@ -130,6 +155,10 @@ class ApiService {
   }
 
   static async getTrips(state: 'ongoing' | 'archived'): Promise<any[]> {
+    if (APP_CONFIG.USE_MOCK_SERVICE) {
+      return MockApiService.getTrips(state);
+    }
+    
     try {
       return await this.request(`/api/trips?state=${state}`, {
         method: 'GET',

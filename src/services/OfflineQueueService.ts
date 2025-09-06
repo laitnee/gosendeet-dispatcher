@@ -129,7 +129,7 @@ class OfflineQueueService {
     }
   }
 
-  static startPeriodicProcessing(): void {
+  static startPeriodicProcessing(): ReturnType<typeof setInterval> {
     const interval = setInterval(async () => {
       const queueSize = await this.getQueueSize();
       if (queueSize > 0) {

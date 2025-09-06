@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,6 @@ import { Trip, RootStackParamList, CreateTripRequest } from '../types';
 import TripService from '../services/TripService';
 import ApiService from '../services/ApiService';
 import LocationService from '../services/LocationService';
-import MockParcelTrackingService, { ParcelTrackingData } from '../services/MockParcelTrackingService';
 
 type NavigationProp = StackNavigationProp<RootStackParamList, 'MainTabs'>;
 
@@ -25,9 +24,6 @@ export default function TripsListScreen() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const [trackingModalVisible, setTrackingModalVisible] = useState(false);
-  const [trackingUrl, setTrackingUrl] = useState('');
-  const [trackingLoading, setTrackingLoading] = useState(false);
   const [newTripParcelId, setNewTripParcelId] = useState('');
   const [newTripDestination, setNewTripDestination] = useState('');
   const navigation = useNavigation<NavigationProp>();
@@ -135,52 +131,6 @@ export default function TripsListScreen() {
     navigation.navigate('TripDetail', { tripId: trip.tripId });
   };
 
-  const handleTrackFromUrl = async () => {
-    if (!trackingUrl.trim()) {
-      Alert.alert('Error', 'Please enter a tracking URL');
-      return;
-    }
-
-    setTrackingLoading(true);
-    try {
-      const parcelData = await MockParcelTrackingService.fetchParcelTracking(trackingUrl.trim());
-      
-      if (parcelData) {
-        const newTrip: Trip = {
-          tripId: `TRACKED_${Date.now()}`,
-          parcelId: parcelData.parcelId,
-          destination: parcelData.recipient.address,
-          status: parcelData.status === 'delivered' ? 'delivered' : 
-                  parcelData.status === 'out_for_delivery' ? 'in_transit' :
-                  parcelData.status === 'in_transit' ? 'in_transit' : 'pending',
-          linkPublic: trackingUrl,
-          linkSecure: trackingUrl,
-          authToken: parcelData.fingerprint,
-          lastUpdate: parcelData.currentLocation.timestamp,
-          createdAt: new Date(),
-          lastLocation: {
-            lat: parcelData.currentLocation.lat,
-            lng: parcelData.currentLocation.lng,
-            accuracy: 10,
-            ts: parcelData.currentLocation.timestamp
-          }
-        };
-
-        await TripService.saveTrip(newTrip);
-        setTrackingModalVisible(false);
-        setTrackingUrl('');
-        loadTrips();
-        Alert.alert('Success', `Tracking added for parcel ${parcelData.parcelId}`);
-      } else {
-        Alert.alert('Error', 'Unable to fetch tracking data. URL may be invalid or expired.');
-      }
-    } catch (error) {
-      console.error('Error tracking parcel:', error);
-      Alert.alert('Error', 'Failed to track parcel from URL');
-    } finally {
-      setTrackingLoading(false);
-    }
-  };
 
   const formatLastUpdate = (date: Date) => {
     const now = new Date();
@@ -197,7 +147,14 @@ export default function TripsListScreen() {
     <View style={styles.tripItem}>
       <View style={styles.tripHeader}>
         <Text style={styles.parcelId}>{trip.parcelId}</Text>
-        <View style={[styles.statusBadge, styles[`status${trip.status}`]]}>
+        <View style={[
+          styles.statusBadge, 
+          trip.status === 'pending' ? styles.statuspending :
+          trip.status === 'in_transit' ? styles.statusin_transit :
+          trip.status === 'delivered' ? styles.statusdelivered :
+          trip.status === 'cancelled' ? styles.statuscancelled :
+          styles.statuspending
+        ]}>
           <Text style={styles.statusText}>{trip.status}</Text>
         </View>
       </View>
@@ -216,7 +173,7 @@ export default function TripsListScreen() {
             style={[styles.actionButton, styles.startButton]}
             onPress={() => handleStartTrip(trip)}
           >
-            <Text style={styles.buttonText}>Start</Text>
+            <Text style={[styles.buttonText, styles.startButtonText]}>Start</Text>
           </TouchableOpacity>
         )}
         
@@ -225,7 +182,7 @@ export default function TripsListScreen() {
             style={[styles.actionButton, styles.endButton]}
             onPress={() => handleEndTrip(trip)}
           >
-            <Text style={styles.buttonText}>End</Text>
+            <Text style={[styles.buttonText, styles.endButtonText]}>End</Text>
           </TouchableOpacity>
         )}
 
@@ -233,7 +190,7 @@ export default function TripsListScreen() {
           style={[styles.actionButton, styles.detailsButton]}
           onPress={() => handleViewDetails(trip)}
         >
-          <Text style={styles.buttonText}>Details</Text>
+          <Text style={[styles.buttonText, styles.detailsButtonText]}>Details</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -250,7 +207,7 @@ export default function TripsListScreen() {
         keyExtractor={(item) => item.tripId}
         renderItem={renderTripItem}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTrips} />}
-        contentContainerStyle={trips.length === 0 ? styles.emptyContainer : undefined}
+        contentContainerStyle={trips.length === 0 ? styles.emptyContainer : { paddingBottom: 100 }}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyText}>No ongoing trips</Text>
@@ -287,7 +244,7 @@ export default function TripsListScreen() {
                   setNewTripDestination('');
                 }}
               >
-                <Text style={styles.buttonText}>Cancel</Text>
+                <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
               
               <TouchableOpacity
@@ -301,51 +258,7 @@ export default function TripsListScreen() {
         </View>
       </Modal>
 
-      <Modal visible={trackingModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Track Parcel</Text>
-            
-            <TextInput
-              style={[styles.input, styles.urlInput]}
-              placeholder="Paste tracking fingerprint URL here..."
-              value={trackingUrl}
-              onChangeText={setTrackingUrl}
-              multiline
-              numberOfLines={3}
-            />
 
-            <View style={styles.modalButtons}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.cancelButton]}
-                onPress={() => {
-                  setTrackingModalVisible(false);
-                  setTrackingUrl('');
-                }}
-              >
-                <Text style={styles.buttonText}>Cancel</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.modalButton, styles.createButton, trackingLoading && styles.buttonDisabled]}
-                onPress={handleTrackFromUrl}
-                disabled={trackingLoading}
-              >
-                <Text style={styles.buttonText}>
-                  {trackingLoading ? 'Tracking...' : 'Track'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => setTrackingModalVisible(true)}
-      >
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
     </View>
   );
 }
@@ -384,12 +297,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginVertical: 8,
     padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
   },
   tripHeader: {
     flexDirection: 'row',
@@ -413,6 +323,12 @@ const styles = StyleSheet.create({
   statusin_transit: {
     backgroundColor: '#cce5ff',
   },
+  statusdelivered: {
+    backgroundColor: '#d4edda',
+  },
+  statuscancelled: {
+    backgroundColor: '#f8d7da',
+  },
   statusText: {
     fontSize: 12,
     fontWeight: '600',
@@ -433,23 +349,40 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 4,
     flex: 1,
     alignItems: 'center',
+    borderWidth: 1,
   },
   startButton: {
-    backgroundColor: '#28a745',
+    backgroundColor: 'transparent',
+    borderColor: '#28a745',
   },
   endButton: {
-    backgroundColor: '#dc3545',
+    backgroundColor: 'transparent',
+    borderColor: '#dc3545',
   },
   detailsButton: {
-    backgroundColor: '#17a2b8',
+    backgroundColor: 'transparent',
+    borderColor: '#666',
   },
   buttonText: {
-    color: '#fff',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  startButtonText: {
+    color: '#28a745',
+  },
+  endButtonText: {
+    color: '#dc3545',
+  },
+  detailsButtonText: {
+    color: '#666',
+  },
+  cancelButtonText: {
+    color: '#666',
     fontWeight: '600',
   },
   emptyContainer: {
@@ -505,36 +438,18 @@ const styles = StyleSheet.create({
   },
   modalButton: {
     flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
+    paddingVertical: 14,
+    borderRadius: 4,
     alignItems: 'center',
+    borderWidth: 1,
   },
   cancelButton: {
-    backgroundColor: '#6c757d',
+    backgroundColor: 'transparent',
+    borderColor: '#ddd',
   },
   createButton: {
-    backgroundColor: '#007bff',
-  },
-  fab: {
-    position: 'absolute',
-    bottom: 20,
-    right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#007bff',
-    justifyContent: 'center',
-    alignItems: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-  },
-  fabText: {
-    fontSize: 24,
-    color: '#fff',
-    fontWeight: 'bold',
+    backgroundColor: '#000',
+    borderColor: '#000',
   },
   urlInput: {
     minHeight: 80,

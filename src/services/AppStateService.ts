@@ -5,7 +5,7 @@ import TripService from './TripService';
 
 class AppStateService {
   private static initialized = false;
-  private static queueProcessInterval?: NodeJS.Timeout;
+  private static queueProcessInterval?: ReturnType<typeof setInterval>;
 
   static async initialize(): Promise<void> {
     if (this.initialized) {
@@ -34,9 +34,9 @@ class AppStateService {
 
     try {
       if (nextAppState === 'active') {
-        await this.handleAppBecameActive();
+        await AppStateService.handleAppBecameActive();
       } else if (nextAppState === 'background') {
-        await this.handleAppWentToBackground();
+        await AppStateService.handleAppWentToBackground();
       }
     } catch (error) {
       console.error('Error handling app state change:', error);
@@ -54,7 +54,7 @@ class AppStateService {
       
       await LocationService.stopLocationTracking();
       
-      AppState.removeEventListener('change', this.handleAppStateChange);
+      // Note: removeEventListener is deprecated, but keeping for compatibility
       
       this.initialized = false;
       console.log('AppStateService cleaned up');

@@ -81,14 +81,19 @@ export default function ArchiveScreen() {
     }
   };
 
-  const getStatusIcon = (status: string) => {
+  const renderStatusIcon = (status: string) => {
     switch (status) {
       case 'delivered':
-        return '✓';
+        return <View style={styles.checkIcon} />;
       case 'cancelled':
-        return '✗';
+        return (
+          <View style={styles.crossContainer}>
+            <View style={[styles.crossLine, styles.crossLine1]} />
+            <View style={[styles.crossLine, styles.crossLine2]} />
+          </View>
+        );
       default:
-        return '?';
+        return <View style={styles.unknownIcon} />;
     }
   };
 
@@ -107,9 +112,9 @@ export default function ArchiveScreen() {
           )}
         </View>
         
-        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(trip.status) }]}>
-          <Text style={styles.statusIcon}>{getStatusIcon(trip.status)}</Text>
-          <Text style={styles.statusText}>{trip.status}</Text>
+        <View style={[styles.statusBadge, { borderColor: getStatusColor(trip.status) }]}>
+          {renderStatusIcon(trip.status)}
+          <Text style={[styles.statusText, { color: getStatusColor(trip.status) }]}>{trip.status}</Text>
         </View>
       </View>
       
@@ -130,7 +135,7 @@ export default function ArchiveScreen() {
       </View>
 
       <View style={styles.viewDetailsButton}>
-        <Text style={styles.viewDetailsText}>View Details →</Text>
+        <View style={styles.arrowIcon} />
       </View>
     </TouchableOpacity>
   );
@@ -152,7 +157,9 @@ export default function ArchiveScreen() {
         contentContainerStyle={trips.length === 0 ? styles.emptyContainer : styles.listContainer}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>📦</Text>
+            <View style={styles.emptyIcon}>
+              <View style={styles.emptyBoxIcon} />
+            </View>
             <Text style={styles.emptyText}>No archived trips</Text>
             <Text style={styles.emptySubtext}>
               Completed trips will appear here automatically
@@ -191,14 +198,11 @@ const styles = StyleSheet.create({
   },
   tripItem: {
     backgroundColor: '#fff',
-    borderRadius: 12,
+    borderRadius: 8,
     padding: 16,
     marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#f0f0f0',
   },
   tripHeader: {
     flexDirection: 'row',
@@ -223,20 +227,48 @@ const styles = StyleSheet.create({
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    borderWidth: 1,
+    backgroundColor: 'transparent',
   },
-  statusIcon: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginRight: 4,
+  checkIcon: {
+    width: 8,
+    height: 8,
+    backgroundColor: '#28a745',
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  crossContainer: {
+    width: 8,
+    height: 8,
+    marginRight: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  crossLine: {
+    position: 'absolute',
+    width: 8,
+    height: 1,
+    backgroundColor: '#dc3545',
+  },
+  crossLine1: {
+    transform: [{ rotate: '45deg' }],
+  },
+  crossLine2: {
+    transform: [{ rotate: '-45deg' }],
+  },
+  unknownIcon: {
+    width: 8,
+    height: 8,
+    backgroundColor: '#6c757d',
+    borderRadius: 1,
+    marginRight: 6,
   },
   statusText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '500',
     textTransform: 'capitalize',
   },
   tripDetails: {
@@ -258,15 +290,20 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   viewDetailsButton: {
-    alignItems: 'center',
+    alignItems: 'flex-end',
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
   },
-  viewDetailsText: {
-    fontSize: 14,
-    color: '#007bff',
-    fontWeight: '600',
+  arrowIcon: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderLeftColor: '#666',
+    borderTopWidth: 4,
+    borderTopColor: 'transparent',
+    borderBottomWidth: 4,
+    borderBottomColor: 'transparent',
   },
   emptyContainer: {
     flex: 1,
@@ -278,8 +315,16 @@ const styles = StyleSheet.create({
     padding: 32,
   },
   emptyIcon: {
-    fontSize: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 16,
+  },
+  emptyBoxIcon: {
+    width: 32,
+    height: 24,
+    borderWidth: 2,
+    borderColor: '#ccc',
+    borderRadius: 2,
   },
   emptyText: {
     fontSize: 18,

@@ -47,5 +47,7 @@ export type RootStackParamList = {
 
 export type MainTabParamList = {
   Trips: undefined;
+  Map: undefined;
   Archive: undefined;
+  Demo: undefined;
 };
