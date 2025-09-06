@@ -9,6 +9,7 @@ import {
   FlatList,
   RefreshControl,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 
@@ -158,7 +159,7 @@ export default function MapOverviewScreen() {
   const tripsPending = trips.filter(t => t.status === 'pending');
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Delivery Overview</Text>
         <View style={styles.statsContainer}>
@@ -235,7 +236,7 @@ export default function MapOverviewScreen() {
           </View>
         </View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 

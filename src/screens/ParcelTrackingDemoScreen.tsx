@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import MockParcelTrackingService, { ParcelTrackingData } from '../services/MockParcelTrackingService';
 
@@ -146,8 +147,9 @@ const ParcelTrackingDemoScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView 
-      style={styles.container}
+    <SafeAreaView style={styles.safeContainer} edges={['top']}>
+      <ScrollView 
+        style={styles.container}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
@@ -292,10 +294,15 @@ const ParcelTrackingDemoScreen: React.FC = () => {
         </View>
       )}
     </ScrollView>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeContainer: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',

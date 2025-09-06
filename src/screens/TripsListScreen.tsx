@@ -10,6 +10,7 @@ import {
   TextInput,
   RefreshControl,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 
@@ -22,10 +23,11 @@ type NavigationProp = StackNavigationProp<RootStackParamList, 'MainTabs'>;
 
 export default function TripsListScreen() {
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [filteredTrips, setFilteredTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const [newTripParcelId, setNewTripParcelId] = useState('');
-  const [newTripDestination, setNewTripDestination] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [trackingUrl, setTrackingUrl] = useState('');
   const navigation = useNavigation<NavigationProp>();
 
   const loadTrips = useCallback(async () => {
@@ -33,6 +35,7 @@ export default function TripsListScreen() {
       setLoading(true);
       const ongoingTrips = await TripService.getOngoingTrips();
       setTrips(ongoingTrips);
+      setFilteredTrips(ongoingTrips);
     } catch (error) {
       console.error('Error loading trips:', error);
       Alert.alert('Error', 'Failed to load trips');
@@ -47,43 +50,40 @@ export default function TripsListScreen() {
     }, [loadTrips])
   );
 
-  const handleCreateTrip = async () => {
-    if (!newTripParcelId.trim()) {
-      Alert.alert('Error', 'Please enter a parcel ID');
+  const handleSearch = (query: string) => {
+    setSearchQuery(query);
+    if (!query.trim()) {
+      setFilteredTrips(trips);
+    } else {
+      const filtered = trips.filter(trip => 
+        trip.parcelId.toLowerCase().includes(query.toLowerCase()) ||
+        (trip.destination && trip.destination.toLowerCase().includes(query.toLowerCase())) ||
+        trip.tripId.toLowerCase().includes(query.toLowerCase())
+      );
+      setFilteredTrips(filtered);
+    }
+  };
+
+  const handleTrackingSubmit = async () => {
+    if (!trackingUrl.trim()) {
+      Alert.alert('Error', 'Please enter a tracking URL');
       return;
     }
 
     try {
-      const request: CreateTripRequest = {
-        parcelId: newTripParcelId.trim(),
-        destination: newTripDestination.trim() || undefined,
-      };
-
-      const response = await ApiService.createTrip(request);
+      const urlParts = trackingUrl.split('?');
+      const pathParts = urlParts[0].split('/');
+      const parcelId = pathParts[pathParts.length - 1];
       
-      const newTrip: Trip = {
-        tripId: response.tripId,
-        parcelId: request.parcelId,
-        destination: request.destination,
-        status: 'pending',
-        linkPublic: response.linkPublic,
-        linkSecure: response.linkSecure,
-        authToken: response.authToken,
-        lastUpdate: new Date(),
-        createdAt: new Date(),
-      };
-
-      await TripService.saveTrip(newTrip);
-      
-      setModalVisible(false);
-      setNewTripParcelId('');
-      setNewTripDestination('');
-      loadTrips();
-      
-      Alert.alert('Success', 'Trip created successfully');
+      if (parcelId) {
+        navigation.navigate('TripDetail', { tripId: parcelId });
+        setModalVisible(false);
+        setTrackingUrl('');
+      } else {
+        Alert.alert('Error', 'Invalid tracking URL format');
+      }
     } catch (error) {
-      console.error('Error creating trip:', error);
-      Alert.alert('Error', 'Failed to create trip');
+      Alert.alert('Error', 'Failed to parse tracking URL');
     }
   };
 
@@ -197,21 +197,37 @@ export default function TripsListScreen() {
   );
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Ongoing Trips</Text>
       </View>
 
+      <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search trips by Parcel ID, Trip ID, or destination..."
+          value={searchQuery}
+          onChangeText={handleSearch}
+          clearButtonMode="while-editing"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
+
       <FlatList
-        data={trips}
+        data={filteredTrips}
         keyExtractor={(item) => item.tripId}
         renderItem={renderTripItem}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadTrips} />}
-        contentContainerStyle={trips.length === 0 ? styles.emptyContainer : { paddingBottom: 100 }}
+        contentContainerStyle={filteredTrips.length === 0 ? styles.emptyContainer : { paddingBottom: 100 }}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>No ongoing trips</Text>
-            <Text style={styles.emptySubtext}>Tap "Add Trip" to create a new trip</Text>
+            <Text style={styles.emptyText}>
+              {searchQuery ? 'No trips found' : 'No ongoing trips'}
+            </Text>
+            <Text style={styles.emptySubtext}>
+              {searchQuery ? 'Try adjusting your search terms' : 'Tap the + button to add a trip'}
+            </Text>
           </View>
         }
       />
@@ -219,20 +235,16 @@ export default function TripsListScreen() {
       <Modal visible={modalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Create New Trip</Text>
+            <Text style={styles.modalTitle}>Add Tracking URL</Text>
             
             <TextInput
-              style={styles.input}
-              placeholder="Parcel ID *"
-              value={newTripParcelId}
-              onChangeText={setNewTripParcelId}
-            />
-            
-            <TextInput
-              style={styles.input}
-              placeholder="Destination (optional)"
-              value={newTripDestination}
-              onChangeText={setNewTripDestination}
+              style={[styles.input, styles.urlInput]}
+              placeholder="https://track.gosendeet.com/master/..."
+              value={trackingUrl}
+              onChangeText={setTrackingUrl}
+              multiline
+              autoCapitalize="none"
+              keyboardType="url"
             />
 
             <View style={styles.modalButtons}>
@@ -240,8 +252,7 @@ export default function TripsListScreen() {
                 style={[styles.modalButton, styles.cancelButton]}
                 onPress={() => {
                   setModalVisible(false);
-                  setNewTripParcelId('');
-                  setNewTripDestination('');
+                  setTrackingUrl('');
                 }}
               >
                 <Text style={styles.cancelButtonText}>Cancel</Text>
@@ -249,17 +260,25 @@ export default function TripsListScreen() {
               
               <TouchableOpacity
                 style={[styles.modalButton, styles.createButton]}
-                onPress={handleCreateTrip}
+                onPress={handleTrackingSubmit}
               >
-                <Text style={styles.buttonText}>Create</Text>
+                <Text style={styles.buttonText}>Track</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
+      {/* Add New Trip Button */}
+      <TouchableOpacity
+        style={styles.addTripButton}
+        onPress={() => setModalVisible(true)}
+      >
+        <Text style={styles.addTripButtonIcon}>+</Text>
+        <Text style={styles.addTripButtonText}>Add New Trip</Text>
+      </TouchableOpacity>
 
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -278,7 +297,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e0e0e0',
   },
   title: {
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#333',
   },
@@ -295,9 +314,9 @@ const styles = StyleSheet.create({
   tripItem: {
     backgroundColor: '#fff',
     marginHorizontal: 16,
-    marginVertical: 8,
-    padding: 16,
-    borderRadius: 8,
+    marginVertical: 6,
+    padding: 12,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: '#f0f0f0',
   },
@@ -308,7 +327,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   parcelId: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
   },
@@ -350,33 +369,38 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 4,
+    paddingVertical: 8,
+    borderRadius: 6,
     flex: 1,
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 0,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   startButton: {
-    backgroundColor: 'transparent',
-    borderColor: '#28a745',
+    backgroundColor: '#28a745',
   },
   endButton: {
-    backgroundColor: 'transparent',
-    borderColor: '#dc3545',
+    backgroundColor: '#dc3545',
   },
   detailsButton: {
-    backgroundColor: 'transparent',
-    borderColor: '#666',
+    backgroundColor: '#f8f9fa',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   buttonText: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
   },
   startButtonText: {
-    color: '#28a745',
+    color: '#fff',
   },
   endButtonText: {
-    color: '#dc3545',
+    color: '#fff',
   },
   detailsButtonText: {
     color: '#666',
@@ -457,5 +481,49 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     backgroundColor: '#ccc',
+  },
+  searchContainer: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  searchInput: {
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 16,
+    backgroundColor: '#f8f9fa',
+  },
+  addTripButton: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    backgroundColor: '#007bff',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  addTripButtonIcon: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginRight: 6,
+  },
+  addTripButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

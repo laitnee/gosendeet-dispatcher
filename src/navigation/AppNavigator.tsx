@@ -10,7 +10,6 @@ import MapOverviewScreen from '../screens/MapOverviewScreen';
 import ArchiveScreen from '../screens/ArchiveScreen';
 import TripDetailScreen from '../screens/TripDetailScreen';
 import ParcelTrackingDemoScreen from '../screens/ParcelTrackingDemoScreen';
-import GlobalActionButton from '../components/GlobalActionButton';
 
 const Stack = createStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -25,14 +24,15 @@ function MainTabs() {
           borderTopWidth: 1,
           borderTopColor: '#f0f0f0',
           backgroundColor: '#fff',
-          height: 60,
+          height: 84,
           paddingTop: 8,
-          paddingBottom: 8,
+          paddingBottom: 24,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '500',
           marginTop: 4,
+          marginBottom: 4,
         },
         headerShown: false,
       }}>
@@ -157,7 +157,6 @@ function MainTabs() {
         }}
       />
       </Tab.Navigator>
-      <GlobalActionButton />
     </View>
   );
 }
