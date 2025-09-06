@@ -6,7 +6,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { RootStackParamList, MainTabParamList } from '../types';
 
 import TripsListScreen from '../screens/TripsListScreen';
-import MapOverviewScreen from '../screens/MapOverviewScreen';
 import ArchiveScreen from '../screens/ArchiveScreen';
 import TripDetailScreen from '../screens/TripDetailScreen';
 import ParcelTrackingDemoScreen from '../screens/ParcelTrackingDemoScreen';
@@ -56,34 +55,6 @@ function MainTabs() {
                 backgroundColor: color,
                 borderRadius: 1,
               }} />
-            </View>
-          ),
-        }}
-      />
-      <Tab.Screen 
-        name="Map" 
-        component={MapOverviewScreen}
-        options={{
-          title: 'Route',
-          tabBarIcon: ({ color }) => (
-            <View style={{ alignItems: 'center', justifyContent: 'center', width: 24, height: 24 }}>
-              <View style={{
-                width: 20,
-                height: 20,
-                borderWidth: 1.5,
-                borderColor: color,
-                borderRadius: 10,
-              }}>
-                <View style={{
-                  width: 4,
-                  height: 4,
-                  backgroundColor: color,
-                  borderRadius: 2,
-                  position: 'absolute',
-                  top: 6,
-                  left: 6,
-                }} />
-              </View>
             </View>
           ),
         }}

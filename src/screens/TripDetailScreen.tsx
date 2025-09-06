@@ -32,6 +32,14 @@ export default function TripDetailScreen() {
   const [selectedStatus, setSelectedStatus] = useState<TripStatus>('pending');
 
   const statusOptions: TripStatus[] = ['pending', 'in_transit', 'delivered', 'cancelled'];
+  
+  const presetMessages = [
+    'Package picked up and on the way',
+    'Delayed due to traffic, arriving soon',
+    'Package out for delivery',
+    'Delivery attempted, will retry',
+    'Package delivered successfully'
+  ];
 
   useEffect(() => {
     loadTripDetails();
@@ -323,64 +331,6 @@ export default function TripDetailScreen() {
           </View>
         )}
 
-        {/* In Transit Status Enhanced UX */}
-        {trip.status === 'in_transit' && (
-          <View style={styles.transitStatusCard}>
-            <View style={styles.transitHeader}>
-              <View style={styles.transitIcon}>
-                <View style={styles.transitTruck} />
-                <View style={styles.transitWheel1} />
-                <View style={styles.transitWheel2} />
-              </View>
-              <View style={styles.transitInfo}>
-                <Text style={styles.transitTitle}>🚛 Package En Route</Text>
-                <Text style={styles.transitSubtitle}>Your delivery is on the way!</Text>
-              </View>
-              <View style={styles.transitPulse}>
-                <View style={styles.pulseOuter} />
-                <View style={styles.pulseInner} />
-              </View>
-            </View>
-            
-            {trip.lastLocation && (
-              <TouchableOpacity 
-                style={styles.transitLocationCard}
-                onPress={() => handleCopyLink(`${trip.lastLocation!.lat},${trip.lastLocation!.lng}`, 'Real-time Location')}
-              >
-                <View style={styles.transitLocationHeader}>
-                  <Text style={styles.transitLocationTitle}>📍 Live Tracking</Text>
-                  <Text style={styles.transitLocationUpdate}>Updated {formatDateTime(trip.lastLocation.ts)}</Text>
-                </View>
-                <Text style={styles.transitCoordinates}>
-                  {trip.lastLocation.lat.toFixed(4)}, {trip.lastLocation.lng.toFixed(4)}
-                </Text>
-                {trip.lastLocation.speed && (
-                  <View style={styles.transitSpeedCard}>
-                    <Text style={styles.transitSpeed}>⚡ {trip.lastLocation.speed} km/h</Text>
-                  </View>
-                )}
-                <Text style={styles.transitTapHint}>Tap to copy live location</Text>
-              </TouchableOpacity>
-            )}
-            
-            <View style={styles.transitActions}>
-              <TouchableOpacity 
-                style={styles.transitRefreshButton}
-                onPress={loadTripDetails}
-              >
-                <View style={styles.refreshIconAnimated} />
-                <Text style={styles.transitRefreshText}>Refresh Location</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity 
-                style={styles.transitMessageButton}
-                onPress={() => setMessageModalVisible(true)}
-              >
-                <Text style={styles.transitMessageText}>💬 Send Update</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
 
         {/* Status Updates Section */}
         <View style={styles.section}>
@@ -470,16 +420,42 @@ export default function TripDetailScreen() {
       <Modal visible={messageModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Send Message</Text>
+            <Text style={styles.modalTitle}>Send Update Message</Text>
+            
+            {/* Custom Message Input */}
+            <Text style={styles.customLabel}>Message:</Text>
             <TextInput
               style={styles.messageInput}
               placeholder="Enter your message..."
               value={newMessage}
               onChangeText={setNewMessage}
               multiline
-              numberOfLines={4}
+              numberOfLines={3}
               textAlignVertical="top"
             />
+            
+            {/* Preset Messages */}
+            <Text style={styles.presetLabel}>Quick Messages:</Text>
+            <View style={styles.presetContainer}>
+              {presetMessages.map((message, index) => (
+                <TouchableOpacity
+                  key={index}
+                  style={[
+                    styles.presetMessage,
+                    newMessage === message && styles.presetMessageSelected
+                  ]}
+                  onPress={() => setNewMessage(message)}
+                >
+                  <Text style={[
+                    styles.presetMessageText,
+                    newMessage === message && styles.presetMessageTextSelected
+                  ]}>
+                    {message}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            
             <View style={styles.modalButtons}>
               <TouchableOpacity
                 style={styles.cancelButton}
@@ -544,21 +520,37 @@ export default function TripDetailScreen() {
       {/* Fixed Bottom Action Bar */}
       <View style={styles.fixedActionBar}>
         {trip.status === 'pending' && (
-          <TouchableOpacity 
-            style={[styles.fixedActionButton, styles.startButton]}
-            onPress={handleStartTrip}
-          >
-            <Text style={styles.fixedActionButtonText}>🚀 Start Trip</Text>
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity 
+              style={[styles.fixedActionButton, styles.updateStatusButtonFixed]}
+              onPress={() => setMessageModalVisible(true)}
+            >
+              <Text style={[styles.fixedActionButtonText, styles.updateStatusButtonText]}>Send Update</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.fixedActionButton, styles.startButton]}
+              onPress={handleStartTrip}
+            >
+              <Text style={styles.fixedActionButtonText}>Start Trip</Text>
+            </TouchableOpacity>
+          </>
         )}
-
-        {(trip.status === 'in_transit' || trip.status === 'pending') && (
-          <TouchableOpacity 
-            style={[styles.fixedActionButton, styles.endButton]}
-            onPress={handleEndTrip}
-          >
-            <Text style={[styles.fixedActionButtonText, styles.endButtonText]}>⚠️ End Trip</Text>
-          </TouchableOpacity>
+        
+        {trip.status === 'in_transit' && (
+          <>
+            <TouchableOpacity 
+              style={[styles.fixedActionButton, styles.updateStatusButtonFixed]}
+              onPress={() => setMessageModalVisible(true)}
+            >
+              <Text style={[styles.fixedActionButtonText, styles.updateStatusButtonText]}>Send Update</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.fixedActionButton, styles.endButton]}
+              onPress={handleEndTrip}
+            >
+              <Text style={[styles.fixedActionButtonText, styles.endButtonText]}>End Trip</Text>
+            </TouchableOpacity>
+          </>
         )}
       </View>
     </View>
@@ -676,31 +668,37 @@ const styles = StyleSheet.create({
   },
   locationCard: {
     backgroundColor: '#f8f9fa',
-    padding: 12,
-    borderRadius: 6,
+    padding: 16,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#e9ecef',
+    borderLeftWidth: 4,
+    borderLeftColor: '#28a745',
   },
   coordinates: {
-    fontSize: 16,
-    fontWeight: '500',
+    fontSize: 18,
+    fontWeight: '600',
     color: '#333',
     fontFamily: 'monospace',
-    marginBottom: 4,
+    marginBottom: 6,
+    letterSpacing: 0.5,
   },
   copyHint: {
-    fontSize: 12,
-    color: '#6c757d',
-    marginBottom: 8,
+    fontSize: 13,
+    color: '#007bff',
+    marginBottom: 12,
+    fontWeight: '500',
   },
   locationMeta: {
-    fontSize: 14,
+    fontSize: 15,
     color: '#666',
-    marginBottom: 4,
+    marginBottom: 6,
+    lineHeight: 20,
   },
   locationTime: {
-    fontSize: 12,
+    fontSize: 13,
     color: '#999',
+    fontWeight: '500',
   },
   actionButton: {
     backgroundColor: '#000',
@@ -1390,5 +1388,46 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     flex: 1,
     marginLeft: 16,
+  },
+  updateStatusButtonFixed: {
+    backgroundColor: '#007bff',
+  },
+  updateStatusButtonText: {
+    color: '#fff',
+  },
+  presetLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  customLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+  },
+  presetContainer: {
+    marginBottom: 16,
+  },
+  presetMessage: {
+    backgroundColor: '#f8f9fa',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+    borderRadius: 6,
+    padding: 12,
+    marginBottom: 8,
+  },
+  presetMessageSelected: {
+    backgroundColor: '#007bff',
+    borderColor: '#007bff',
+  },
+  presetMessageText: {
+    fontSize: 14,
+    color: '#666',
+  },
+  presetMessageTextSelected: {
+    color: '#fff',
+    fontWeight: '500',
   },
 });
