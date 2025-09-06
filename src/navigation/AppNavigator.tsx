@@ -64,7 +64,7 @@ function MainTabs() {
         name="Map" 
         component={MapOverviewScreen}
         options={{
-          title: 'Overview',
+          title: 'Route',
           tabBarIcon: ({ color }) => (
             <View style={{ alignItems: 'center', justifyContent: 'center', width: 24, height: 24 }}>
               <View style={{

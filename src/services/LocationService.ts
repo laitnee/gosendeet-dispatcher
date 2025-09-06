@@ -105,8 +105,6 @@ class LocationService {
     try {
       const location = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
-        maximumAge: 10000,
-        timeout: 15000,
       });
 
       return {
@@ -183,10 +181,14 @@ class LocationService {
     return this.isTracking;
   }
 
-  private static backgroundLocationTask: TaskManager.TaskBody<Location.LocationTaskOptions> = async ({
-    data: { locations },
+  private static backgroundLocationTask = async ({
+    data,
     error,
+  }: {
+    data: { locations: Location.LocationObject[] };
+    error: TaskManager.TaskManagerError | null;
   }) => {
+    const { locations } = data;
     if (error) {
       console.error('Background location task error:', error);
       return;

@@ -90,8 +90,8 @@ export default function GlobalActionButton() {
 
   const handleNewTrip = () => {
     try {
-      const newTrip = MockParcelTrackingService.createNewTrip('New Delivery');
-      navigation.navigate('TripDetail', { tripId: newTrip.tripId });
+      const { parcel } = MockParcelTrackingService.createDemoParcel('New Customer', 'Sample Address');
+      navigation.navigate('TripDetail', { tripId: parcel.parcelId });
       setIsExpanded(false);
     } catch (error) {
       Alert.alert('Error', 'Failed to create new trip');

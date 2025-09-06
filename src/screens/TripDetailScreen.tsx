@@ -881,15 +881,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
-  startButton: {
-    backgroundColor: '#28a745',
-  },
-  endButton: {
-    backgroundColor: '#dc3545',
-  },
-  endButtonText: {
-    color: '#fff',
-  },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',

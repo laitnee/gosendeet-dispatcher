@@ -878,12 +878,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
   },
-  locationHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
   locationTitle: {
     fontSize: 16,
     fontWeight: '600',
@@ -917,9 +911,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: '#007bff',
     marginTop: 4,
-  },
-  locationDetails: {
-    marginBottom: 16,
   },
   locationDetailRow: {
     flexDirection: 'row',

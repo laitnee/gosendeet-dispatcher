@@ -1,20 +1,19 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-  FlatList,
-  RefreshControl,
+  ScrollView,
+  Dimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import * as Location from 'expo-location';
 
 import { Trip, RootStackParamList } from '../types';
-import TripService from '../services/TripService';
 
 type NavigationProp = StackNavigationProp<RootStackParamList, 'MainTabs'>;
 
@@ -25,31 +24,80 @@ interface TripWithLocation extends Trip {
   };
 }
 
+
 export default function MapOverviewScreen() {
   const [trips, setTrips] = useState<TripWithLocation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [currentLocation, setCurrentLocation] = useState<{latitude: number; longitude: number} | null>(null);
   const navigation = useNavigation<NavigationProp>();
+
+  // Sample delivery locations for demo
+  const sampleTrips: TripWithLocation[] = [
+    {
+      tripId: '1',
+      parcelId: 'PKG-001',
+      status: 'pending',
+      destination: '123 Main St, Downtown',
+      createdAt: new Date(),
+      lastUpdate: new Date(),
+      authToken: 'token1',
+      linkPublic: '',
+      linkSecure: '',
+      coordinate: { latitude: 37.78825, longitude: -122.4324 }
+    },
+    {
+      tripId: '2', 
+      parcelId: 'PKG-002',
+      status: 'in_transit',
+      destination: '456 Market St, SOMA',
+      createdAt: new Date(),
+      lastUpdate: new Date(),
+      authToken: 'token2',
+      linkPublic: '',
+      linkSecure: '',
+      coordinate: { latitude: 37.7849, longitude: -122.4094 }
+    },
+    {
+      tripId: '3',
+      parcelId: 'PKG-003', 
+      status: 'pending',
+      destination: '789 Mission St, Financial District',
+      createdAt: new Date(),
+      lastUpdate: new Date(),
+      authToken: 'token3',
+      linkPublic: '',
+      linkSecure: '',
+      coordinate: { latitude: 37.7893, longitude: -122.3942 }
+    }
+  ];
 
   const loadTripsWithLocations = useCallback(async () => {
     try {
-      setLoading(true);
-      const ongoingTrips = await TripService.getOngoingTrips();
-      
-      // Add coordinate data for trips that have location
-      const tripsWithLocations: TripWithLocation[] = ongoingTrips.map(trip => ({
-        ...trip,
-        coordinate: trip.lastLocation ? {
-          latitude: trip.lastLocation.lat,
-          longitude: trip.lastLocation.lng,
-        } : undefined,
-      }));
+      // Request location permission
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === 'granted') {
+        const location = await Location.getCurrentPositionAsync({});
+        setCurrentLocation({
+          latitude: location.coords.latitude,
+          longitude: location.coords.longitude,
+        });
+      } else {
+        // Default to San Francisco if no permission
+        setCurrentLocation({
+          latitude: 37.7749,
+          longitude: -122.4194,
+        });
+      }
 
-      setTrips(tripsWithLocations);
+      // Use sample trips for now, in real app would load from TripService
+      setTrips(sampleTrips);
     } catch (error) {
       console.error('Error loading trips with locations:', error);
-      Alert.alert('Error', 'Failed to load trip locations');
-    } finally {
-      setLoading(false);
+      // Set default location
+      setCurrentLocation({
+        latitude: 37.7749,
+        longitude: -122.4194,
+      });
+      setTrips(sampleTrips);
     }
   }, []);
 
@@ -63,474 +111,401 @@ export default function MapOverviewScreen() {
     navigation.navigate('TripDetail', { tripId: trip.tripId });
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return '#ffc107'; // Yellow
-      case 'in_transit':
-        return '#007bff'; // Blue
-      case 'delivered':
-        return '#28a745'; // Green
-      case 'cancelled':
-        return '#dc3545'; // Red
-      default:
-        return '#6c757d'; // Gray
-    }
-  };
-
-  const renderStatusIcon = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return <View style={styles.pendingIcon} />;
-      case 'in_transit':
-        return <View style={styles.transitIcon} />;
-      case 'delivered':
-        return <View style={styles.deliveredIcon} />;
-      case 'cancelled':
-        return (
-          <View style={styles.cancelledContainer}>
-            <View style={[styles.cancelledLine, styles.cancelledLine1]} />
-            <View style={[styles.cancelledLine, styles.cancelledLine2]} />
-          </View>
-        );
-      default:
-        return <View style={styles.defaultIcon} />;
-    }
-  };
-
-  const formatCoordinates = (lat: number, lng: number) => {
-    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-  };
-
-  const renderTripItem = ({ item: trip }: { item: TripWithLocation }) => (
-    <TouchableOpacity style={styles.tripCard} onPress={() => handleTripPress(trip)}>
-      <View style={styles.tripHeader}>
-        <View style={styles.tripTitleRow}>
-          {renderStatusIcon(trip.status)}
-          <Text style={styles.parcelId}>{trip.parcelId}</Text>
-        </View>
-        <View style={[styles.statusBadge, { backgroundColor: getStatusColor(trip.status) }]}>
-          <Text style={styles.statusText}>{trip.status}</Text>
-        </View>
-      </View>
-      
-      <View style={styles.tripDetails}>
-        {trip.destination && (
-          <View style={styles.detailRow}>
-            <View style={styles.locationDot} />
-            <Text style={styles.destination}>{trip.destination}</Text>
-          </View>
-        )}
-        
-        {trip.coordinate && (
-          <View style={styles.detailRow}>
-            <View style={styles.coordinateIcon} />
-            <Text style={styles.coordinates}>
-              {formatCoordinates(trip.coordinate.latitude, trip.coordinate.longitude)}
-            </Text>
-          </View>
-        )}
-        
-        <View style={styles.detailRow}>
-          <View style={styles.timeIcon} />
-          <Text style={styles.lastUpdate}>
-            Updated: {trip.lastUpdate.toLocaleString()}
-          </Text>
-        </View>
-      </View>
-      
-      <View style={styles.viewButton}>
-        <View style={styles.viewArrowIcon} />
-      </View>
-    </TouchableOpacity>
-  );
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007bff" />
-        <Text style={styles.loadingText}>Loading delivery locations...</Text>
-      </View>
-    );
-  }
-
-  const tripsWithLocation = trips.filter(t => t.coordinate);
-  const tripsInTransit = trips.filter(t => t.status === 'in_transit');
-  const tripsPending = trips.filter(t => t.status === 'pending');
+  // Create route coordinates for polyline
+  const routeCoordinates = currentLocation ? [
+    currentLocation,
+    ...trips.filter(t => t.coordinate).map(t => t.coordinate!)
+  ] : trips.filter(t => t.coordinate).map(t => t.coordinate!);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Delivery Overview</Text>
-        <View style={styles.statsContainer}>
-          <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{trips.length}</Text>
-            <Text style={styles.statLabel}>Active</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{tripsInTransit.length}</Text>
-            <Text style={styles.statLabel}>En Route</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{tripsPending.length}</Text>
-            <Text style={styles.statLabel}>Pending</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Text style={styles.statNumber}>{tripsWithLocation.length}</Text>
-            <Text style={styles.statLabel}>Tracked</Text>
-          </View>
-        </View>
-        <TouchableOpacity style={styles.refreshButton} onPress={loadTripsWithLocations}>
-          <View style={styles.refreshIcon} />
-          <Text style={styles.refreshButtonText}>Refresh</Text>
-        </TouchableOpacity>
+    <View style={styles.container}>
+      {/* Google Maps */}
+      <View style={styles.mapContainer}>
+        {currentLocation && (
+          <MapView
+            provider={PROVIDER_GOOGLE}
+            style={styles.map}
+            initialRegion={{
+              latitude: currentLocation.latitude,
+              longitude: currentLocation.longitude,
+              latitudeDelta: 0.05,
+              longitudeDelta: 0.05,
+            }}
+            showsUserLocation={true}
+            showsMyLocationButton={false}
+            showsCompass={false}
+            showsScale={false}
+            showsBuildings={true}
+            showsTraffic={false}
+            mapType="standard"
+          >
+            {/* Current Location Marker */}
+            <Marker
+              coordinate={currentLocation}
+              title="Your Location"
+              description="Driver current position"
+              anchor={{ x: 0.5, y: 0.5 }}
+            >
+              <View style={styles.currentLocationMarker}>
+                <View style={styles.currentLocationDot} />
+                <View style={styles.currentLocationPulse} />
+              </View>
+            </Marker>
+
+            {/* Delivery Stop Markers */}
+            {trips.map((trip, index) => (
+              trip.coordinate && (
+                <Marker
+                  key={trip.tripId}
+                  coordinate={trip.coordinate}
+                  title={`Stop ${index + 1}: ${trip.parcelId}`}
+                  description={trip.destination}
+                  onPress={() => handleTripPress(trip)}
+                >
+                  <View style={styles.deliveryMarker}>
+                    <View style={styles.markerShadow} />
+                    <View style={[styles.markerPin, { backgroundColor: trip.status === 'in_transit' ? '#007bff' : '#000' }]}>
+                      <Text style={styles.markerNumber}>{index + 1}</Text>
+                    </View>
+                  </View>
+                </Marker>
+              )
+            ))}
+
+            {/* Route Polyline */}
+            {routeCoordinates.length > 1 && (
+              <Polyline
+                coordinates={routeCoordinates}
+                strokeColor="#007bff"
+                strokeWidth={4}
+                lineCap="round"
+                lineJoin="round"
+              />
+            )}
+          </MapView>
+        )}
       </View>
 
-      <FlatList
-        data={trips}
-        keyExtractor={(item) => item.tripId}
-        renderItem={renderTripItem}
-        refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={loadTripsWithLocations} />
-        }
-        contentContainerStyle={trips.length === 0 ? styles.emptyContainer : [styles.listContainer, { paddingBottom: trips.length > 0 ? 120 : 16 }]}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <View style={styles.emptyLocationIcon} />
-            </View>
-            <Text style={styles.emptyTitle}>No Active Deliveries</Text>
-            <Text style={styles.emptySubtitle}>
-              Start tracking deliveries to see them here
-            </Text>
-          </View>
-        }
-        ListHeaderComponent={
-          trips.length > 0 ? (
-            <View style={styles.listHeader}>
-              <Text style={styles.listTitle}>Active Deliveries</Text>
-              <Text style={styles.listSubtitle}>
-                Tap any delivery to view detailed tracking information
-              </Text>
-            </View>
-          ) : null
-        }
-      />
+      {/* Top Controls */}
+      <SafeAreaView style={styles.topControls} edges={['top']}>
+        <View style={styles.topBar}>
+          <TouchableOpacity style={styles.backButton}>
+            <Text style={styles.backButtonText}>←</Text>
+          </TouchableOpacity>
+          <Text style={styles.routeTitle}>Delivery Route</Text>
+          <TouchableOpacity style={styles.settingsButton}>
+            <Text style={styles.settingsButtonText}>⚙️</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
 
-      {trips.length > 0 && (
-        <View style={styles.legend}>
-          <Text style={styles.legendTitle}>Status Legend</Text>
-          <View style={styles.legendItems}>
-            <View style={styles.legendItem}>
-              <View style={styles.pendingIcon} />
-              <Text style={styles.legendText}>Pending</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={styles.transitIcon} />
-              <Text style={styles.legendText}>En Route</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={styles.deliveredIcon} />
-              <Text style={styles.legendText}>Delivered</Text>
-            </View>
+      {/* Bottom Sheet with Route Info */}
+      <View style={styles.bottomSheet}>
+        <View style={styles.sheetHandle} />
+        
+        <View style={styles.routeOverview}>
+          <Text style={styles.routeStats}>{trips.length} stops • ~45 min total</Text>
+          <View style={styles.routeButtons}>
+            <TouchableOpacity style={styles.startButton}>
+              <Text style={styles.startButtonText}>🚚 Start Route</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.optimizeButton}>
+              <Text style={styles.optimizeButtonText}>📍 Optimize</Text>
+            </TouchableOpacity>
           </View>
         </View>
-      )}
-    </SafeAreaView>
+
+        <ScrollView style={styles.stopsContainer} horizontal showsHorizontalScrollIndicator={false}>
+          {trips.slice(0, 5).map((trip, index) => (
+            <View key={trip.tripId} style={styles.stopCard}>
+              <View style={styles.stopHeader}>
+                <View style={styles.stopNumber}>
+                  <Text style={styles.stopNumberText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.stopTime}>8 min</Text>
+              </View>
+              <Text style={styles.stopParcel}>{trip.parcelId}</Text>
+              <Text style={styles.stopAddress} numberOfLines={2}>
+                {trip.destination || 'Delivery address'}
+              </Text>
+              <TouchableOpacity style={styles.navigateButton}>
+                <Text style={styles.navigateText}>Navigate</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* Floating Action Buttons */}
+      <View style={styles.floatingActions}>
+        <TouchableOpacity style={styles.myLocationButton}>
+          <Text style={styles.actionButtonText}>📍</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: '#666',
-  },
-  header: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 12,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    paddingHorizontal: 8,
-  },
-  statItem: {
-    alignItems: 'center',
-    flex: 1,
-    minWidth: 0,
-  },
-  statNumber: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#007bff',
-  },
-  statLabel: {
-    fontSize: 11,
-    color: '#666',
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  refreshButton: {
-    alignSelf: 'center',
     backgroundColor: '#000',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 4,
   },
-  refreshIcon: {
-    width: 12,
-    height: 12,
-    borderWidth: 1.5,
-    borderColor: '#fff',
-    borderRadius: 6,
-    borderTopColor: 'transparent',
-    marginRight: 6,
-  },
-  refreshButtonText: {
-    color: '#fff',
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  listContainer: {
-    padding: 16,
-  },
-  listHeader: {
-    marginBottom: 16,
-  },
-  listTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 4,
-  },
-  listSubtitle: {
-    fontSize: 14,
-    color: '#666',
-  },
-  tripCard: {
-    backgroundColor: '#fff',
-    borderRadius: 8,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#f0f0f0',
-  },
-  tripHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  tripTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  pendingIcon: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#ffc107',
-    marginRight: 8,
-  },
-  transitIcon: {
-    width: 12,
-    height: 8,
-    backgroundColor: '#007bff',
-    borderRadius: 2,
-    marginRight: 8,
-  },
-  deliveredIcon: {
-    width: 10,
-    height: 10,
-    backgroundColor: '#28a745',
-    borderRadius: 2,
-    marginRight: 8,
-  },
-  cancelledContainer: {
-    width: 12,
-    height: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 8,
-  },
-  cancelledLine: {
-    position: 'absolute',
-    width: 10,
-    height: 1.5,
-    backgroundColor: '#dc3545',
-  },
-  cancelledLine1: {
-    transform: [{ rotate: '45deg' }],
-  },
-  cancelledLine2: {
-    transform: [{ rotate: '-45deg' }],
-  },
-  defaultIcon: {
-    width: 12,
-    height: 12,
-    backgroundColor: '#6c757d',
-    borderRadius: 2,
-    marginRight: 8,
-  },
-  parcelId: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  statusText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'capitalize',
-  },
-  tripDetails: {
-    marginBottom: 12,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  locationDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#333',
-    marginRight: 8,
-  },
-  coordinateIcon: {
-    width: 8,
-    height: 8,
-    borderWidth: 1,
-    borderColor: '#666',
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  timeIcon: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#999',
-    marginRight: 8,
-  },
-  destination: {
-    fontSize: 14,
-    color: '#333',
-  },
-  coordinates: {
-    fontSize: 14,
-    color: '#666',
-    fontFamily: 'monospace',
-  },
-  lastUpdate: {
-    fontSize: 12,
-    color: '#999',
-  },
-  viewButton: {
-    alignItems: 'flex-end',
-    paddingVertical: 8,
-  },
-  viewArrowIcon: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderLeftColor: '#666',
-    borderTopWidth: 4,
-    borderTopColor: 'transparent',
-    borderBottomWidth: 4,
-    borderBottomColor: 'transparent',
-  },
-  emptyContainer: {
+  mapContainer: {
     flex: 1,
+  },
+  map: {
+    flex: 1,
+  },
+  deliveryMarker: {
+    alignItems: 'center',
+  },
+  markerShadow: {
+    width: 20,
+    height: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    marginBottom: 2,
+  },
+  markerPin: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
+    borderWidth: 3,
+    borderColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 10,
   },
-  emptyState: {
-    alignItems: 'center',
-    padding: 32,
+  markerNumber: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
-  emptyIcon: {
+  currentLocationMarker: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
   },
-  emptyLocationIcon: {
+  currentLocationDot: {
     width: 16,
     height: 16,
     borderRadius: 8,
-    borderWidth: 2,
-    borderColor: '#ccc',
+    backgroundColor: '#007bff',
+    borderWidth: 3,
+    borderColor: '#fff',
+    zIndex: 2,
   },
-  emptyTitle: {
+  currentLocationPulse: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0, 123, 255, 0.2)',
+    borderWidth: 2,
+    borderColor: 'rgba(0, 123, 255, 0.3)',
+  },
+  topControls: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 8,
+    marginHorizontal: 16,
+    marginTop: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  backButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f8f9fa',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backButtonText: {
+    fontSize: 18,
+    color: '#333',
+  },
+  routeTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 8,
   },
-  emptySubtitle: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    lineHeight: 20,
+  settingsButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#f8f9fa',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  legend: {
+  settingsButtonText: {
+    fontSize: 16,
+  },
+  bottomSheet: {
     position: 'absolute',
-    bottom: 20,
-    left: 16,
-    right: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    padding: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.1)',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingTop: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 10,
+    zIndex: 20,
   },
-  legendTitle: {
-    fontSize: 12,
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    backgroundColor: '#e0e0e0',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  routeOverview: {
+    marginBottom: 16,
+  },
+  routeStats: {
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
-    marginBottom: 8,
     textAlign: 'center',
+    marginBottom: 12,
   },
-  legendItems: {
+  routeButtons: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    gap: 12,
   },
-  legendItem: {
+  startButton: {
+    flex: 1,
+    backgroundColor: '#000',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  startButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  optimizeButton: {
+    backgroundColor: '#f8f9fa',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  optimizeButtonText: {
+    color: '#333',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  stopsContainer: {
+    maxHeight: 140,
+  },
+  stopCard: {
+    width: 140,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    padding: 12,
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  stopHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    marginBottom: 8,
   },
-  legendText: {
-    fontSize: 10,
+  stopNumber: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#007bff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stopNumberText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  stopTime: {
+    fontSize: 12,
     color: '#666',
+    fontWeight: '500',
+  },
+  stopParcel: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 4,
+  },
+  stopAddress: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 8,
+    lineHeight: 16,
+  },
+  navigateButton: {
+    backgroundColor: '#28a745',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+    alignItems: 'center',
+  },
+  navigateText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  floatingActions: {
+    position: 'absolute',
+    right: 16,
+    bottom: 200,
+    zIndex: 15,
+  },
+  myLocationButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 6,
+  },
+  actionButtonText: {
+    fontSize: 18,
   },
 });
