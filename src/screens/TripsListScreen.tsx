@@ -38,8 +38,15 @@ export default function TripsListScreen() {
     try {
       setLoading(true);
       const ongoingTrips = await TripService.getOngoingTrips();
-      setTrips(ongoingTrips);
-      setFilteredTrips(ongoingTrips);
+      
+      // Sort trips: in_transit first, then pending
+      const sortedTrips = ongoingTrips.sort((a, b) => {
+        const statusPriority = { 'in_transit': 1, 'pending': 2 };
+        return statusPriority[a.status] - statusPriority[b.status];
+      });
+      
+      setTrips(sortedTrips);
+      setFilteredTrips(sortedTrips);
       
       // Get current location for maps functionality
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -145,9 +152,47 @@ export default function TripsListScreen() {
     navigation.navigate('TripDetail', { tripId: trip.tripId });
   };
 
+  const createDemoTrips = async () => {
+    try {
+      await TripService.createDemoTrips();
+      loadTrips();
+      Alert.alert('Success', 'Demo trips created successfully!');
+    } catch (error) {
+      console.error('Error creating demo trips:', error);
+      Alert.alert('Error', 'Failed to create demo trips');
+    }
+  };
+
+  const clearAllTrips = async () => {
+    Alert.alert(
+      'Clear All Trips',
+      'Are you sure you want to clear all trips? This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear All',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await TripService.clearAllTrips();
+              loadTrips();
+              Alert.alert('Success', 'All trips cleared successfully!');
+            } catch (error) {
+              console.error('Error clearing trips:', error);
+              Alert.alert('Error', 'Failed to clear trips');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const openAllTripsInMaps = async () => {
-    if (trips.length === 0) {
-      Alert.alert('No Trips', 'No ongoing trips to show directions for.');
+    // Only route trips that are actually started (in_transit)
+    const startedTrips = trips.filter(trip => trip.status === 'in_transit');
+    
+    if (startedTrips.length === 0) {
+      Alert.alert('No Started Trips', 'No trips are currently in transit. Start a trip first to use routing.');
       return;
     }
 
@@ -157,25 +202,39 @@ export default function TripsListScreen() {
         startLocation = `${currentLocation.latitude},${currentLocation.longitude}`;
       }
 
-      // Create waypoints from all trip destinations
-      const destinations = trips
+      // Get destinations from started trips
+      const destinations = startedTrips
         .filter(trip => trip.destination)
-        .map(trip => encodeURIComponent(trip.destination!))
-        .join('/');
+        .map(trip => trip.destination!);
 
       let mapsUrl = '';
       
       if (Platform.OS === 'ios') {
-        // iOS Apple Maps
-        mapsUrl = `http://maps.apple.com/?daddr=${destinations}`;
+        // iOS Apple Maps - join destinations with '/'
+        const encodedDestinations = destinations.map(dest => encodeURIComponent(dest)).join('/');
+        mapsUrl = `http://maps.apple.com/?daddr=${encodedDestinations}`;
         if (startLocation) {
-          mapsUrl = `http://maps.apple.com/?saddr=${startLocation}&daddr=${destinations}`;
+          mapsUrl = `http://maps.apple.com/?saddr=${startLocation}&daddr=${encodedDestinations}`;
         }
       } else {
-        // Android Google Maps
-        mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destinations}`;
-        if (startLocation) {
-          mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLocation}&destination=${destinations}`;
+        // Android Google Maps - use dir format: /PLACE1/PLACE2/PLACE3 with waypoint optimization
+        if (destinations.length === 1) {
+          // Single destination
+          const destination = encodeURIComponent(destinations[0]);
+          mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+          if (startLocation) {
+            mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLocation}&destination=${destination}`;
+          }
+        } else {
+          // Multiple destinations - use optimized route
+          const encodedDestinations = destinations.map(dest => encodeURIComponent(dest));
+          if (startLocation) {
+            // With current location as origin
+            mapsUrl = `https://www.google.com/maps/dir/${encodeURIComponent(startLocation)}/${encodedDestinations.join('/')}`;
+          } else {
+            // Without specific origin
+            mapsUrl = `https://www.google.com/maps/dir/${encodedDestinations.join('/')}`;
+          }
         }
       }
 
@@ -384,6 +443,21 @@ export default function TripsListScreen() {
 
       {/* Floating Action Buttons */}
       <View style={styles.floatingButtons}>
+        {/* Demo Buttons */}
+        <TouchableOpacity
+          style={styles.demoButton}
+          onPress={createDemoTrips}
+        >
+          <Text style={styles.demoButtonText}>Create Demo Trips</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={clearAllTrips}
+        >
+          <Text style={styles.clearButtonText}>Clear All</Text>
+        </TouchableOpacity>
+
         {/* Add New Trip Button */}
         <TouchableOpacity
           style={styles.addTripButton}
@@ -399,7 +473,7 @@ export default function TripsListScreen() {
           onPress={openAllTripsInMaps}
         >
           <Text style={styles.openMapsButtonIcon}>📍</Text>
-          <Text style={styles.openMapsButtonText}>Route All Trips</Text>
+          <Text style={styles.openMapsButtonText}>Route Started Trips</Text>
         </TouchableOpacity>
       </View>
 
@@ -692,6 +766,44 @@ const styles = StyleSheet.create({
   openMapsButtonText: {
     color: '#666',
     fontSize: 14,
+    fontWeight: '600',
+  },
+  demoButton: {
+    backgroundColor: '#28a745',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  demoButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  clearButton: {
+    backgroundColor: '#dc3545',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  clearButtonText: {
+    color: '#fff',
+    fontSize: 12,
     fontWeight: '600',
   },
 });

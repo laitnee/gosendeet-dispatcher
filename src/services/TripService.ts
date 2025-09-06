@@ -123,6 +123,114 @@ class TripService {
     const filteredIds = tripIds.filter(id => id !== tripId);
     await SecureStore.setItemAsync(this.TRIPS_LIST_KEY, JSON.stringify(filteredIds));
   }
+
+  static async createDemoTrips(): Promise<void> {
+    const demoTrips: Trip[] = [
+      {
+        tripId: 'demo_001',
+        parcelId: 'PCL-2024-001',
+        status: 'pending',
+        destination: '123 Main Street, San Francisco, CA 94102',
+        authToken: 'demo_token_001',
+        linkPublic: 'https://track.gosendeet.com/public/demo_001',
+        linkSecure: 'https://track.gosendeet.com/secure/demo_001',
+        createdAt: new Date(),
+        lastUpdate: new Date(),
+        lastLocation: {
+          lat: 37.7749,
+          lng: -122.4194,
+          accuracy: 10,
+          speed: 0,
+          ts: new Date()
+        }
+      },
+      {
+        tripId: 'demo_002',
+        parcelId: 'PCL-2024-002',
+        status: 'in_transit',
+        destination: '456 Oak Avenue, Oakland, CA 94607',
+        authToken: 'demo_token_002',
+        linkPublic: 'https://track.gosendeet.com/public/demo_002',
+        linkSecure: 'https://track.gosendeet.com/secure/demo_002',
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000), // 2 hours ago
+        lastUpdate: new Date(Date.now() - 15 * 60 * 1000), // 15 minutes ago
+        lastLocation: {
+          lat: 37.8044,
+          lng: -122.2711,
+          accuracy: 8,
+          speed: 45,
+          ts: new Date(Date.now() - 15 * 60 * 1000)
+        }
+      },
+      {
+        tripId: 'demo_003',
+        parcelId: 'PCL-2024-003',
+        status: 'pending',
+        destination: '789 Pine Street, Berkeley, CA 94704',
+        authToken: 'demo_token_003',
+        linkPublic: 'https://track.gosendeet.com/public/demo_003',
+        linkSecure: 'https://track.gosendeet.com/secure/demo_003',
+        createdAt: new Date(Date.now() - 1 * 60 * 60 * 1000), // 1 hour ago
+        lastUpdate: new Date(Date.now() - 1 * 60 * 60 * 1000),
+        lastLocation: {
+          lat: 37.8715,
+          lng: -122.2730,
+          accuracy: 12,
+          speed: 0,
+          ts: new Date(Date.now() - 1 * 60 * 60 * 1000)
+        }
+      },
+      {
+        tripId: 'demo_004',
+        parcelId: 'PCL-2024-004',
+        status: 'in_transit',
+        destination: '321 Elm Drive, San Jose, CA 95112',
+        authToken: 'demo_token_004',
+        linkPublic: 'https://track.gosendeet.com/public/demo_004',
+        linkSecure: 'https://track.gosendeet.com/secure/demo_004',
+        createdAt: new Date(Date.now() - 4 * 60 * 60 * 1000), // 4 hours ago
+        lastUpdate: new Date(Date.now() - 5 * 60 * 1000), // 5 minutes ago
+        lastLocation: {
+          lat: 37.3382,
+          lng: -121.8863,
+          accuracy: 6,
+          speed: 35,
+          ts: new Date(Date.now() - 5 * 60 * 1000)
+        }
+      },
+      {
+        tripId: 'demo_005',
+        parcelId: 'PCL-2024-005',
+        status: 'pending',
+        destination: '654 Market Street, San Francisco, CA 94104',
+        authToken: 'demo_token_005',
+        linkPublic: 'https://track.gosendeet.com/public/demo_005',
+        linkSecure: 'https://track.gosendeet.com/secure/demo_005',
+        createdAt: new Date(Date.now() - 30 * 60 * 1000), // 30 minutes ago
+        lastUpdate: new Date(Date.now() - 30 * 60 * 1000),
+        lastLocation: {
+          lat: 37.7849,
+          lng: -122.4094,
+          accuracy: 15,
+          speed: 0,
+          ts: new Date(Date.now() - 30 * 60 * 1000)
+        }
+      }
+    ];
+
+    // Save all demo trips
+    for (const trip of demoTrips) {
+      await this.saveTrip(trip);
+    }
+  }
+
+  static async clearAllTrips(): Promise<void> {
+    const tripIds = await this.getTripsList();
+    for (const tripId of tripIds) {
+      await SecureStore.deleteItemAsync(this.getTripKey(tripId));
+    }
+    await SecureStore.deleteItemAsync(this.TRIPS_LIST_KEY);
+  }
 }
 
 export default TripService;
