@@ -32,7 +32,17 @@ export default function TripDetailScreen() {
   const [newMessage, setNewMessage] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<TripStatus>('pending');
 
-  const statusOptions: TripStatus[] = ['pending', 'in_transit', 'delivered', 'cancelled'];
+  const getValidStatusOptions = (currentStatus: TripStatus): TripStatus[] => {
+    const validTransitions: Record<TripStatus, TripStatus[]> = {
+      pending: ['pending', 'in_transit', 'cancelled'],
+      in_transit: ['in_transit', 'delivered', 'cancelled'],
+      delivered: ['delivered'], // Terminal state
+      cancelled: ['cancelled'], // Terminal state
+    };
+    return validTransitions[currentStatus] || [];
+  };
+
+  const statusOptions = trip ? getValidStatusOptions(trip.status) : [];
   
   const presetMessages = [
     'Package picked up and on the way',

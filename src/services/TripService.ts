@@ -320,6 +320,11 @@ class TripServiceClass {
   }
 
   private validateStatusTransition(currentStatus: TripStatus, newStatus: TripStatus): void {
+    // Allow same-status updates (for refreshing or updating other fields)
+    if (currentStatus === newStatus) {
+      return;
+    }
+
     const validTransitions: Record<TripStatus, TripStatus[]> = {
       pending: ['in_transit', 'cancelled'],
       in_transit: ['delivered', 'cancelled'],
