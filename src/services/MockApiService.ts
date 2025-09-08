@@ -1,8 +1,9 @@
 import { CreateTripRequest, CreateTripResponse, LocationUpdate, TripStatus } from '../types';
 import MockParcelTrackingService from './MockParcelTrackingService';
+import { IApiService } from './interfaces/IApiService';
 
-class MockApiService {
-  static async createTrip(request: CreateTripRequest): Promise<CreateTripResponse> {
+export class MockApiService implements IApiService {
+  async createTrip(request: CreateTripRequest): Promise<CreateTripResponse> {
     await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
     
     try {
@@ -25,7 +26,7 @@ class MockApiService {
     }
   }
 
-  static async updateTripStatus(
+  async updateTripStatus(
     tripId: string,
     _authToken: string,
     status: TripStatus
@@ -39,7 +40,7 @@ class MockApiService {
     }
   }
 
-  static async sendMessage(
+  async sendMessage(
     tripId: string,
     _authToken: string,
     text: string
@@ -53,7 +54,7 @@ class MockApiService {
     }
   }
 
-  static async sendLocation(
+  async sendLocation(
     tripId: string,
     _authToken: string,
     location: LocationUpdate
@@ -72,7 +73,7 @@ class MockApiService {
     }
   }
 
-  static async endTrip(tripId: string, _authToken: string): Promise<void> {
+  async endTrip(tripId: string, _authToken: string): Promise<void> {
     await new Promise(resolve => setTimeout(resolve, 400 + Math.random() * 600));
     
     console.log(`Mock API: Ending trip ${tripId}`);
@@ -82,7 +83,7 @@ class MockApiService {
     }
   }
 
-  static async getTripDetails(tripId: string, _authToken: string): Promise<any> {
+  async getTripDetails(tripId: string, _authToken: string): Promise<any> {
     await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 500));
     
     const mockTripDetails = {
@@ -123,7 +124,7 @@ class MockApiService {
     return mockTripDetails;
   }
 
-  static async getTrips(state: 'ongoing' | 'archived'): Promise<any[]> {
+  async getTrips(state: 'ongoing' | 'archived'): Promise<any[]> {
     await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000));
     
     const mockTrips = [];
