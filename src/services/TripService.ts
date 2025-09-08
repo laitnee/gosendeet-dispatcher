@@ -320,21 +320,9 @@ class TripServiceClass {
   }
 
   private validateStatusTransition(currentStatus: TripStatus, newStatus: TripStatus): void {
-    // Allow same-status updates (for refreshing or updating other fields)
-    if (currentStatus === newStatus) {
-      return;
-    }
-
-    const validTransitions: Record<TripStatus, TripStatus[]> = {
-      pending: ['in_transit', 'cancelled'],
-      in_transit: ['delivered', 'cancelled'],
-      delivered: [], // Terminal state
-      cancelled: [], // Terminal state
-    };
-
-    if (!validTransitions[currentStatus].includes(newStatus)) {
-      throw new Error(`Invalid status transition from ${currentStatus} to ${newStatus}`);
-    }
+    // Allow all status transitions for operational flexibility
+    // Removed validation to allow corrections, returns, and operational adjustments
+    return;
   }
 }
 
