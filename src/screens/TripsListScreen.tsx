@@ -10,13 +10,12 @@ import {
   TextInput,
   RefreshControl,
   Linking,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
 
-import { Trip, RootStackParamList, CreateTripRequest } from '../types';
+import { Trip, RootStackParamList } from '../types';
 import TripService from '../services/TripService';
 import ApiService from '../services/ApiService';
 import LocationService from '../services/LocationService';
@@ -41,8 +40,13 @@ export default function TripsListScreen() {
       
       // Sort trips: in_transit first, then pending
       const sortedTrips = ongoingTrips.sort((a, b) => {
-        const statusPriority = { 'in_transit': 1, 'pending': 2 };
-        return statusPriority[a.status] - statusPriority[b.status];
+        const statusPriority: Record<string, number> = { 
+          'in_transit': 1, 
+          'pending': 2, 
+          'delivered': 3, 
+          'cancelled': 4 
+        };
+        return (statusPriority[a.status] || 5) - (statusPriority[b.status] || 5);
       });
       
       setTrips(sortedTrips);
@@ -111,7 +115,7 @@ export default function TripsListScreen() {
   const handleStartTrip = async (trip: Trip) => {
     try {
       await ApiService.updateTripStatus(trip.tripId, trip.authToken, 'in_transit');
-      await TripService.updateTrip(trip.tripId, { status: 'in_transit' });
+      await TripService.updateTripStatus(trip.tripId, 'in_transit');
       
       // Automatically start location tracking when trip begins
       await LocationService.resumeTrackingIfNeeded();
@@ -136,7 +140,7 @@ export default function TripsListScreen() {
           onPress: async () => {
             try {
               await ApiService.endTrip(trip.tripId, trip.authToken);
-              await TripService.updateTrip(trip.tripId, { status: 'delivered' });
+              await TripService.updateTripStatus(trip.tripId, 'delivered');
               
               // Automatically manage location tracking when trip ends
               await LocationService.resumeTrackingIfNeeded();
@@ -156,6 +160,7 @@ export default function TripsListScreen() {
   const handleViewDetails = (trip: Trip) => {
     navigation.navigate('TripDetail', { tripId: trip.tripId });
   };
+
 
   const createDemoTrips = async () => {
     try {
@@ -202,52 +207,50 @@ export default function TripsListScreen() {
     }
 
     try {
-      let startLocation = '';
-      if (currentLocation) {
-        startLocation = `${currentLocation.latitude},${currentLocation.longitude}`;
-      }
-
       // Get destinations from started trips
       const destinations = startedTrips
-        .filter(trip => trip.destination)
-        .map(trip => trip.destination!);
+        .filter(trip => trip.destination && trip.destination.trim().length > 0)
+        .map(trip => trip.destination!.trim());
+
+      if (destinations.length === 0) {
+        Alert.alert('No Destinations', 'Started trips do not have destination addresses set.');
+        return;
+      }
+
+      console.log(`Found ${startedTrips.length} started trips with ${destinations.length} destinations:`, destinations);
 
       let mapsUrl = '';
-      
-      if (Platform.OS === 'ios') {
-        // iOS Apple Maps - join destinations with '/'
-        const encodedDestinations = destinations.map(dest => encodeURIComponent(dest)).join('/');
-        mapsUrl = `http://maps.apple.com/?daddr=${encodedDestinations}`;
-        if (startLocation) {
-          mapsUrl = `http://maps.apple.com/?saddr=${startLocation}&daddr=${encodedDestinations}`;
+
+      // Use Google Maps for both iOS and Android for consistency
+      if (destinations.length === 1) {
+        // Single destination
+        const destination = encodeURIComponent(destinations[0]);
+        if (currentLocation) {
+          const origin = encodeURIComponent(`${currentLocation.latitude},${currentLocation.longitude}`);
+          mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
+        } else {
+          mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
         }
       } else {
-        // Android Google Maps - use dir format: /PLACE1/PLACE2/PLACE3 with waypoint optimization
-        if (destinations.length === 1) {
-          // Single destination
-          const destination = encodeURIComponent(destinations[0]);
-          mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
-          if (startLocation) {
-            mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLocation}&destination=${destination}`;
-          }
+        // Multiple destinations - use waypoints for optimization
+        const firstDestination = encodeURIComponent(destinations[0]);
+        const waypoints = destinations.slice(1).map(dest => encodeURIComponent(dest)).join('|');
+        
+        if (currentLocation) {
+          const origin = encodeURIComponent(`${currentLocation.latitude},${currentLocation.longitude}`);
+          mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${firstDestination}&waypoints=${waypoints}&travelmode=driving&optimize=true`;
         } else {
-          // Multiple destinations - use optimized route
-          const encodedDestinations = destinations.map(dest => encodeURIComponent(dest));
-          if (startLocation) {
-            // With current location as origin
-            mapsUrl = `https://www.google.com/maps/dir/${encodeURIComponent(startLocation)}/${encodedDestinations.join('/')}`;
-          } else {
-            // Without specific origin
-            mapsUrl = `https://www.google.com/maps/dir/${encodedDestinations.join('/')}`;
-          }
+          mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${firstDestination}&waypoints=${waypoints}&travelmode=driving&optimize=true`;
         }
       }
+
+      console.log('Opening maps URL:', mapsUrl);
 
       const supported = await Linking.canOpenURL(mapsUrl);
       if (supported) {
         await Linking.openURL(mapsUrl);
       } else {
-        Alert.alert('Error', 'Unable to open maps application.');
+        Alert.alert('Error', 'Unable to open Google Maps. Please install Google Maps app.');
       }
     } catch (error) {
       console.error('Error opening maps:', error);
@@ -262,33 +265,24 @@ export default function TripsListScreen() {
     }
 
     try {
-      let startLocation = '';
-      if (currentLocation) {
-        startLocation = `${currentLocation.latitude},${currentLocation.longitude}`;
-      }
-
-      const destination = encodeURIComponent(trip.destination);
+      const destination = encodeURIComponent(trip.destination.trim());
       let mapsUrl = '';
       
-      if (Platform.OS === 'ios') {
-        // iOS Apple Maps
-        mapsUrl = `http://maps.apple.com/?daddr=${destination}`;
-        if (startLocation) {
-          mapsUrl = `http://maps.apple.com/?saddr=${startLocation}&daddr=${destination}`;
-        }
+      // Use Google Maps for both iOS and Android for consistency
+      if (currentLocation) {
+        const origin = encodeURIComponent(`${currentLocation.latitude},${currentLocation.longitude}`);
+        mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
       } else {
-        // Android Google Maps
-        mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
-        if (startLocation) {
-          mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${startLocation}&destination=${destination}`;
-        }
+        mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
       }
+
+      console.log('Opening individual trip in maps:', mapsUrl);
 
       const supported = await Linking.canOpenURL(mapsUrl);
       if (supported) {
         await Linking.openURL(mapsUrl);
       } else {
-        Alert.alert('Error', 'Unable to open maps application.');
+        Alert.alert('Error', 'Unable to open Google Maps. Please install Google Maps app.');
       }
     } catch (error) {
       console.error('Error opening maps:', error);
@@ -308,7 +302,11 @@ export default function TripsListScreen() {
   };
 
   const renderTripItem = ({ item: trip }: { item: Trip }) => (
-    <View style={styles.tripItem}>
+    <TouchableOpacity 
+      style={styles.tripItem} 
+      onPress={() => handleViewDetails(trip)}
+      activeOpacity={0.7}
+    >
       <View style={styles.tripHeader}>
         <Text style={styles.parcelId}>{trip.parcelId}</Text>
         <View style={[
@@ -332,45 +330,47 @@ export default function TripsListScreen() {
       </Text>
 
       <View style={styles.actionButtonsContainer}>
-        {/* Primary Actions Row */}
         <View style={styles.actionButtons}>
           {trip.status === 'pending' && (
             <TouchableOpacity
               style={[styles.actionButton, styles.startButton]}
-              onPress={() => handleStartTrip(trip)}
+              onPress={(e) => {
+                e.stopPropagation();
+                handleStartTrip(trip);
+              }}
             >
               <Text style={[styles.buttonText, styles.startButtonText]}>Start</Text>
             </TouchableOpacity>
           )}
           
           {trip.status === 'in_transit' && (
-            <TouchableOpacity
-              style={[styles.actionButton, styles.endButton]}
-              onPress={() => handleEndTrip(trip)}
-            >
-              <Text style={[styles.buttonText, styles.endButtonText]}>End</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={[styles.actionButton, styles.endButton]}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  handleEndTrip(trip);
+                }}
+              >
+                <Text style={[styles.buttonText, styles.endButtonText]}>End</Text>
+              </TouchableOpacity>
+              
+              {trip.destination && (
+                <TouchableOpacity
+                  style={[styles.actionButton, styles.directionsButton]}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    openTripInMaps(trip);
+                  }}
+                >
+                  <Text style={[styles.buttonText, styles.directionsButtonText]}>📍 Directions</Text>
+                </TouchableOpacity>
+              )}
+            </>
           )}
-
-          <TouchableOpacity
-            style={[styles.actionButton, styles.detailsButton]}
-            onPress={() => handleViewDetails(trip)}
-          >
-            <Text style={[styles.buttonText, styles.detailsButtonText]}>Details</Text>
-          </TouchableOpacity>
         </View>
-
-        {/* Secondary Actions Row */}
-        {trip.destination && (
-          <TouchableOpacity
-            style={[styles.actionButton, styles.directionsButton, styles.fullWidthButton]}
-            onPress={() => openTripInMaps(trip)}
-          >
-            <Text style={[styles.buttonText, styles.directionsButtonText]}>📍 Get Directions</Text>
-          </TouchableOpacity>
-        )}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   return (
@@ -448,11 +448,12 @@ export default function TripsListScreen() {
 
       {/* Floating Action Buttons */}
       <View style={styles.floatingButtons}>
-        {/* Demo Buttons */}
+        {/* Demo Trips Button */}
         <TouchableOpacity
           style={styles.demoButton}
           onPress={createDemoTrips}
         >
+          <Text style={styles.demoButtonIcon}>🚛</Text>
           <Text style={styles.demoButtonText}>Create Demo Trips</Text>
         </TouchableOpacity>
 
@@ -474,11 +475,11 @@ export default function TripsListScreen() {
 
         {/* Open in Maps Button */}
         <TouchableOpacity
-          style={styles.openMapsButton}
+          style={styles.routeButton}
           onPress={openAllTripsInMaps}
         >
-          <Text style={styles.openMapsButtonIcon}>📍</Text>
-          <Text style={styles.openMapsButtonText}>Route Started Trips</Text>
+          <Text style={styles.routeButtonIcon}>📍</Text>
+          <Text style={styles.routeButtonText}>All Directions</Text>
         </TouchableOpacity>
       </View>
 
@@ -518,11 +519,14 @@ const styles = StyleSheet.create({
   tripItem: {
     backgroundColor: '#fff',
     marginHorizontal: 16,
-    marginVertical: 6,
-    padding: 12,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#f0f0f0',
+    marginVertical: 8,
+    padding: 16,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   tripHeader: {
     flexDirection: 'row',
@@ -594,9 +598,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#dc3545',
   },
   detailsButton: {
-    backgroundColor: '#f8f9fa',
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: '#17a2b8',
   },
   buttonText: {
     fontSize: 13,
@@ -610,7 +614,7 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
   detailsButtonText: {
-    color: '#666',
+    color: '#17a2b8',
   },
   directionsButton: {
     backgroundColor: '#f8f9fa',
@@ -748,33 +752,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  openMapsButton: {
-    backgroundColor: '#f8f9fa',
-    borderWidth: 1,
-    borderColor: '#e9ecef',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  openMapsButtonIcon: {
-    fontSize: 16,
-    marginRight: 6,
-  },
-  openMapsButtonText: {
-    color: '#666',
-    fontSize: 14,
-    fontWeight: '600',
-  },
   demoButton: {
-    backgroundColor: '#28a745',
+    backgroundColor: '#17a2b8',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -787,9 +766,36 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  demoButtonIcon: {
+    fontSize: 14,
+    marginRight: 6,
+  },
   demoButtonText: {
     color: '#fff',
     fontSize: 12,
+    fontWeight: '600',
+  },
+  routeButton: {
+    backgroundColor: '#20c997',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  routeButtonIcon: {
+    fontSize: 16,
+    marginRight: 6,
+  },
+  routeButtonText: {
+    color: '#fff',
+    fontSize: 14,
     fontWeight: '600',
   },
   clearButton: {

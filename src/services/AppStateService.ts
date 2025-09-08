@@ -115,6 +115,7 @@ class AppStateService {
 
   private static async ensureLocationPermissions(): Promise<boolean> {
     try {
+      console.log('Checking location permissions...');
       const hasPermissions = await LocationService.hasPermissions();
       
       if (!hasPermissions) {
@@ -122,9 +123,12 @@ class AppStateService {
         const granted = await LocationService.requestPermissions();
         
         if (!granted) {
-          console.log('Location permissions denied');
+          console.log('Location permissions denied by user');
           return false;
         }
+        console.log('Location permissions granted successfully');
+      } else {
+        console.log('Location permissions already granted');
       }
       
       return true;

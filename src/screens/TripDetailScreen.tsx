@@ -115,7 +115,7 @@ export default function TripDetailScreen() {
 
     try {
       await ApiService.updateTripStatus(trip.tripId, trip.authToken, selectedStatus);
-      await TripService.updateTrip(trip.tripId, { status: selectedStatus });
+      await TripService.updateTripStatus(trip.tripId, selectedStatus);
       
       // Automatically manage location tracking based on status change
       if (selectedStatus === 'in_transit') {

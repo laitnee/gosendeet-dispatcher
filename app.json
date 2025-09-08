@@ -15,10 +15,13 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "This app needs location permission to track dispatch rider trips.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "This app needs location permission to track dispatch rider trips in the background.",
-        "UIBackgroundModes": ["location"]
-      }
+        "NSLocationWhenInUseUsageDescription": "This app needs location permission to track dispatch rider trips and show your current location.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "This app needs location permission to track dispatch rider trips in the background, even when the app is not active."
+      },
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "backgroundModes": ["location"]
     },
     "android": {
       "adaptiveIcon": {

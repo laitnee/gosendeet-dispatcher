@@ -25,11 +25,11 @@ export default function ArchiveScreen() {
   const loadArchivedTrips = useCallback(async () => {
     try {
       setLoading(true);
-      const archivedTrips = await TripService.getArchivedTrips();
-      setTrips(archivedTrips.sort((a, b) => b.lastUpdate.getTime() - a.lastUpdate.getTime()));
+      const completedTrips = await TripService.getCompletedTrips();
+      setTrips(completedTrips.sort((a, b) => b.lastUpdate.getTime() - a.lastUpdate.getTime()));
     } catch (error) {
-      console.error('Error loading archived trips:', error);
-      Alert.alert('Error', 'Failed to load archived trips');
+      console.error('Error loading completed trips:', error);
+      Alert.alert('Error', 'Failed to load completed trips');
     } finally {
       setLoading(false);
     }
@@ -134,17 +134,13 @@ export default function ArchiveScreen() {
           </Text>
         </View>
       </View>
-
-      <View style={styles.viewDetailsButton}>
-        <View style={styles.arrowIcon} />
-      </View>
     </TouchableOpacity>
   );
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Archived Trips</Text>
+        <Text style={styles.title}>Completed Trips</Text>
         <Text style={styles.subtitle}>
           {trips.length} completed trip{trips.length !== 1 ? 's' : ''}
         </Text>
@@ -161,9 +157,9 @@ export default function ArchiveScreen() {
             <View style={styles.emptyIcon}>
               <View style={styles.emptyBoxIcon} />
             </View>
-            <Text style={styles.emptyText}>No archived trips</Text>
+            <Text style={styles.emptyText}>No completed trips</Text>
             <Text style={styles.emptySubtext}>
-              Completed trips will appear here automatically
+              Delivered and cancelled trips will appear here
             </Text>
           </View>
         }
@@ -289,22 +285,6 @@ const styles = StyleSheet.create({
   detailValue: {
     fontSize: 14,
     color: '#333',
-  },
-  viewDetailsButton: {
-    alignItems: 'flex-end',
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
-  },
-  arrowIcon: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 6,
-    borderLeftColor: '#666',
-    borderTopWidth: 4,
-    borderTopColor: 'transparent',
-    borderBottomWidth: 4,
-    borderBottomColor: 'transparent',
   },
   emptyContainer: {
     flex: 1,

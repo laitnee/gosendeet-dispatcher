@@ -1,0 +1,12 @@
+node_modules
+.expo
+dist
+build
+coverage
+*.log
+.git
+.DS_Store
+package-lock.json
+yarn.lock
+*.min.js
+*.bundle.js

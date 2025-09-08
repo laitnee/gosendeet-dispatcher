@@ -8,7 +8,6 @@ import { RootStackParamList, MainTabParamList } from '../types';
 import TripsListScreen from '../screens/TripsListScreen';
 import ArchiveScreen from '../screens/ArchiveScreen';
 import TripDetailScreen from '../screens/TripDetailScreen';
-import ParcelTrackingDemoScreen from '../screens/ParcelTrackingDemoScreen';
 
 const Stack = createStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -92,35 +91,6 @@ function MainTabs() {
                   backgroundColor: color,
                   marginTop: 2,
                   marginLeft: 4,
-                }} />
-              </View>
-            </View>
-          ),
-        }}
-      />
-      <Tab.Screen 
-        name="Demo" 
-        component={ParcelTrackingDemoScreen}
-        options={{
-          title: 'Demo',
-          tabBarIcon: ({ color }) => (
-            <View style={{ alignItems: 'center', justifyContent: 'center', width: 24, height: 24 }}>
-              <View style={{
-                width: 18,
-                height: 18,
-                borderWidth: 1.5,
-                borderColor: color,
-                borderRadius: 9,
-                borderStyle: 'dashed',
-              }}>
-                <View style={{
-                  width: 6,
-                  height: 6,
-                  backgroundColor: color,
-                  borderRadius: 3,
-                  position: 'absolute',
-                  top: 4,
-                  left: 4,
                 }} />
               </View>
             </View>

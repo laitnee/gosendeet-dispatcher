@@ -11,18 +11,24 @@ class LocationService {
   
   static async requestPermissions(): Promise<boolean> {
     try {
+      // First request foreground permission
       const { status: foregroundStatus } = await Location.requestForegroundPermissionsAsync();
       if (foregroundStatus !== 'granted') {
         console.log('Foreground location permission not granted');
         return false;
       }
 
+      console.log('Foreground location permission granted');
+
+      // Then request background permission (only if foreground is granted)
       const { status: backgroundStatus } = await Location.requestBackgroundPermissionsAsync();
       if (backgroundStatus !== 'granted') {
-        console.log('Background location permission not granted');
-        return false;
+        console.log('Background location permission not granted, but will work with foreground only');
+        // Still return true - we can work with foreground-only permission
+        return true;
       }
 
+      console.log('Background location permission granted');
       return true;
     } catch (error) {
       console.error('Error requesting location permissions:', error);
@@ -33,9 +39,17 @@ class LocationService {
   static async hasPermissions(): Promise<boolean> {
     try {
       const { status: foregroundStatus } = await Location.getForegroundPermissionsAsync();
-      const { status: backgroundStatus } = await Location.getBackgroundPermissionsAsync();
       
-      return foregroundStatus === 'granted' && backgroundStatus === 'granted';
+      // At minimum we need foreground permission
+      if (foregroundStatus !== 'granted') {
+        return false;
+      }
+      
+      // Check background permission but don't require it
+      const { status: backgroundStatus } = await Location.getBackgroundPermissionsAsync();
+      console.log(`Location permissions: foreground=${foregroundStatus}, background=${backgroundStatus}`);
+      
+      return true; // Return true if we have at least foreground permission
     } catch (error) {
       console.error('Error checking location permissions:', error);
       return false;
@@ -49,17 +63,35 @@ class LocationService {
         return;
       }
 
-      const hasPermissions = await this.hasPermissions();
-      if (!hasPermissions) {
-        throw new Error('Location permissions not granted');
-      }
-
+      // Check if location services are enabled
       const isLocationEnabled = await Location.hasServicesEnabledAsync();
       if (!isLocationEnabled) {
         throw new Error('Location services are not enabled');
       }
 
-      TaskManager.defineTask(LOCATION_TRACKING.TASK_NAME, this.backgroundLocationTask);
+      // Check permissions
+      const { status: foregroundStatus } = await Location.getForegroundPermissionsAsync();
+      const { status: backgroundStatus } = await Location.getBackgroundPermissionsAsync();
+      
+      console.log(`Starting location tracking with permissions: foreground=${foregroundStatus}, background=${backgroundStatus}`);
+
+      if (foregroundStatus !== 'granted') {
+        throw new Error('Foreground location permission not granted');
+      }
+
+      // Try to request background permission if not granted
+      if (backgroundStatus !== 'granted') {
+        console.log('Requesting background location permission...');
+        const { status: newBackgroundStatus } = await Location.requestBackgroundPermissionsAsync();
+        console.log(`Background permission result: ${newBackgroundStatus}`);
+        
+        if (newBackgroundStatus !== 'granted') {
+          console.warn('Background location permission not granted, location tracking may not work when app is backgrounded');
+          // Continue anyway - some tracking is better than none
+        }
+      }
+
+      TaskManager.defineTask(LOCATION_TRACKING.BACKGROUND_TASK_NAME, this.backgroundLocationTask);
 
       const options: Location.LocationTaskOptions = {
         accuracy: Location.Accuracy.High,
@@ -74,10 +106,10 @@ class LocationService {
         showsBackgroundLocationIndicator: true,
       };
 
-      await Location.startLocationUpdatesAsync(LOCATION_TRACKING.TASK_NAME, options);
+      await Location.startLocationUpdatesAsync(LOCATION_TRACKING.BACKGROUND_TASK_NAME, options);
       this.isTracking = true;
       
-      console.log('Location tracking started');
+      console.log('Location tracking started successfully');
     } catch (error) {
       console.error('Error starting location tracking:', error);
       throw error;
@@ -91,7 +123,7 @@ class LocationService {
         return;
       }
 
-      await Location.stopLocationUpdatesAsync(LOCATION_TRACKING.TASK_NAME);
+      await Location.stopLocationUpdatesAsync(LOCATION_TRACKING.BACKGROUND_TASK_NAME);
       this.isTracking = false;
       
       console.log('Location tracking stopped');
@@ -136,9 +168,13 @@ class LocationService {
         try {
           await ApiService.sendLocation(trip.tripId, trip.authToken, location);
           
-          await TripService.updateTrip(trip.tripId, {
+          // Update the trip with the new location
+          const updatedTrip = {
+            ...trip,
             lastLocation: location,
-          });
+            lastUpdate: new Date(),
+          };
+          await TripService.updateTrip(updatedTrip);
           
           console.log(`Location sent for trip ${trip.tripId}`);
         } catch (error) {

@@ -12,10 +12,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
-import * as Location from 'expo-location';
 
 import { Trip, RootStackParamList } from '../types';
 import TripService from '../services/TripService';
+import SimpleLocationService from '../services/SimpleLocationService';
 
 type NavigationProp = StackNavigationProp<RootStackParamList, 'MainTabs'>;
 
@@ -38,13 +38,12 @@ export default function MapOverviewScreen() {
       const ongoingTrips = await TripService.getOngoingTrips();
       setTrips(ongoingTrips);
       
-      // Get current location for maps functionality
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status === 'granted') {
-        const location = await Location.getCurrentPositionAsync({});
+      // Get current location using SimpleLocationService
+      const location = await SimpleLocationService.getCurrentLocation();
+      if (location) {
         setCurrentLocation({
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
+          latitude: location.lat,
+          longitude: location.lng,
         });
       }
     } catch (error) {

@@ -1,13 +1,13 @@
 export interface Trip {
   tripId: string;
   parcelId: string;
-  destination?: string;
+  destination?: string | undefined;
   status: TripStatus;
   linkPublic: string;
   linkSecure: string;
   authToken: string;
   lastUpdate: Date;
-  lastLocation?: LocationUpdate;
+  lastLocation?: LocationUpdate | undefined;
   createdAt: Date;
 }
 
@@ -17,14 +17,14 @@ export interface LocationUpdate {
   lat: number;
   lng: number;
   accuracy: number;
-  speed?: number;
-  heading?: number;
+  speed?: number | undefined;
+  heading?: number | undefined;
   ts: Date;
 }
 
 export interface CreateTripRequest {
   parcelId: string;
-  destination?: string;
+  destination?: string | undefined;
 }
 
 export interface CreateTripResponse {
@@ -37,7 +37,7 @@ export interface CreateTripResponse {
 export interface OfflineLocationUpdate extends LocationUpdate {
   tripId: string;
   retryCount: number;
-  lastAttempt?: Date;
+  lastAttempt?: Date | undefined;
 }
 
 export type RootStackParamList = {
@@ -49,5 +49,4 @@ export type MainTabParamList = {
   Trips: undefined;
   Map: undefined;
   Archive: undefined;
-  Demo: undefined;
 };
