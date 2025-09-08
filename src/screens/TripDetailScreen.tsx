@@ -231,8 +231,13 @@ export default function TripDetailScreen() {
           </View>
           
           <TouchableOpacity 
-            style={[styles.enhancedStatusCard, { backgroundColor: getStatusColor(trip.status) }]}
-            onPress={() => setStatusModalVisible(true)}
+            style={[
+              styles.enhancedStatusCard, 
+              { backgroundColor: getStatusColor(trip.status) },
+              (trip.status === 'delivered' || trip.status === 'cancelled') && { opacity: 0.8 }
+            ]}
+            onPress={trip.status === 'delivered' || trip.status === 'cancelled' ? undefined : () => setStatusModalVisible(true)}
+            disabled={trip.status === 'delivered' || trip.status === 'cancelled'}
           >
             <View style={styles.statusCardContent}>
               <View style={styles.statusLeftSection}>
@@ -345,12 +350,14 @@ export default function TripDetailScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Status Updates</Text>
-            <TouchableOpacity 
-              style={styles.addUpdateButton}
-              onPress={() => setMessageModalVisible(true)}
-            >
-              <Text style={styles.addUpdateButtonText}>+ Add Update</Text>
-            </TouchableOpacity>
+            {(trip.status === 'pending' || trip.status === 'in_transit') && (
+              <TouchableOpacity 
+                style={styles.addUpdateButton}
+                onPress={() => setMessageModalVisible(true)}
+              >
+                <Text style={styles.addUpdateButtonText}>+ Add Update</Text>
+              </TouchableOpacity>
+            )}
           </View>
           
           <View style={styles.updatesContainer}>
