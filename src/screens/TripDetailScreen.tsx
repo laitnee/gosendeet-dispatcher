@@ -730,6 +730,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   endButtonText: {
+    color: '#fff',
     fontWeight: '600',
     fontSize: 17,
   },
